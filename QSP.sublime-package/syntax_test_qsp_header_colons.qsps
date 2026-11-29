@@ -1,0 +1,169 @@
+// SYNTAX TEST "Packages/QSP/qsp.sublime-syntax"
+QSP-Game S-02 — lexical structural colons in headers
+
+! Positive cases prove that strings, comments, and nested brackets do not supply
+! structural colons. Negative cases prove that excess else/end remain invalid
+! after a single-line header whose comment contains a colon.
+
+# issue4__comment_colon_after_inline_body
+if $args[1]='': $args[1]='[string]' else $args[1]=$args[1] & ! управление:
+// <- keyword.control.conditional.begin.qsp -invalid.illegal.qsp
+else
+// <- invalid.illegal.qsp meta.excess_else.qsp
+end
+// <- invalid.illegal.qsp meta.excess_end.qsp
+--
+
+# string__double_quoted_colon
+if $s = "hello:world": *pl "inline"
+// <- keyword.control.conditional.begin.qsp -invalid.illegal.qsp
+//            ^ string.quoted.double.qsp
+else
+// <- invalid.illegal.qsp meta.excess_else.qsp
+end
+// <- invalid.illegal.qsp meta.excess_end.qsp
+--
+
+# string__multiline_quoted_colon
+if $s = "hello:
+// <- keyword.control.conditional.begin.qsp -invalid.illegal.qsp
+//      ^ string.quoted.double.qsp
+world": *pl "inline"
+//   ^ string.quoted.double.qsp
+else
+// <- invalid.illegal.qsp meta.excess_else.qsp
+end
+// <- invalid.illegal.qsp meta.excess_end.qsp
+--
+
+# brackets__colon_inside_nested_expression
+if (strpos($s, ':') =
+// <- keyword.control.conditional.begin.qsp -invalid.illegal.qsp
+//              ^ string.quoted.single.qsp
+    1): *pl "inline"
+//  ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.parens.end.qsp
+else
+// <- invalid.illegal.qsp meta.excess_else.qsp
+end
+// <- invalid.illegal.qsp meta.excess_end.qsp
+--
+
+# comment__after_colon_is_comment
+if $a: ! comment:
+// <- meta.begin_condition.qsp keyword.control.conditional.begin.qsp -invalid.illegal.qsp
+//     ^ comment.qsp punctuation.definition.comment.begin.qsp main_comment_start.qsp
+    *pl "body"
+end
+// <- keyword.control.conditional.end.qsp -invalid.illegal.qsp
+--
+
+# operator__not_before_colon_is_not_comment
+if $a ! comment:
+// <- meta.begin_condition.qsp keyword.control.conditional.begin.qsp -invalid.illegal.qsp
+//    ^ keyword.operator.one-sign.qsp -comment.qsp
+    *pl "body"
+end
+// <- keyword.control.conditional.end.qsp -invalid.illegal.qsp
+--
+
+# else__comment_tail_is_not_invalid_condition
+if $a:
+// <- meta.begin_condition.qsp keyword.control.conditional.begin.qsp -invalid.illegal.qsp
+    *pl "then"
+else ! комментарий:
+// <- meta.begin_else.qsp keyword.control.conditional.else.qsp -invalid.illegal.qsp
+//   ^ comment.qsp punctuation.definition.comment.begin.qsp main_comment_start.qsp
+    *pl "else"
+end
+// <- keyword.control.conditional.end.qsp -invalid.illegal.qsp
+--
+
+# elseif__multiline_bracket_with_inline_body
+if $a:
+// <- meta.begin_condition.qsp keyword.control.conditional.begin.qsp -invalid.illegal.qsp
+    *pl "then"
+elseif (strpos($s, ':') =
+// <- meta.begin_condition.qsp keyword.control.conditional.else.qsp -invalid.illegal.qsp
+//                  ^ string.quoted.single.qsp
+    1): *pl "inline elseif"
+//  ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.parens.end.qsp
+else
+// <- keyword.control.conditional.else.qsp -invalid.illegal.qsp meta.begin_else.qsp
+    *pl "else"
+end
+// <- keyword.control.conditional.end.qsp -invalid.illegal.qsp
+--
+
+# act__colon_inside_action_name
+act "name:": *pl "inline"
+// <- meta.begin_action.qsp keyword.control.action.begin.qsp -invalid.illegal.qsp
+//   ^^^^^ string.quoted.double.qsp
+end
+// <- invalid.illegal.qsp meta.excess_end.qsp
+--
+
+# act__not_before_colon_is_expression
+act "name" ! comment:
+// <- meta.begin_action.qsp keyword.control.action.begin.qsp -invalid.illegal.qsp
+//         ^ keyword.operator.one-sign.qsp -comment.qsp
+    *pl "body"
+end
+// <- keyword.control.action.end.qsp -invalid.illegal.qsp
+--
+
+# loop__string_colon_and_comment_tail
+loop while $s = ":" step $i += 1: ! comment:
+// <- meta.begin_cycle.qsp keyword.control.cycle.begin.qsp -invalid.illegal.qsp
+//               ^ string.quoted.double.qsp
+//                                ^ comment.qsp punctuation.definition.comment.begin.qsp main_comment_start.qsp
+    *pl "body"
+end
+// <- keyword.control.cycle.end.qsp -invalid.illegal.qsp
+--
+
+# loop__not_before_colon_is_expression
+loop while $s = ":" step $i += 1 ! comment:
+// <- meta.begin_cycle.qsp keyword.control.cycle.begin.qsp -invalid.illegal.qsp
+//               ^ string.quoted.double.qsp
+//                               ^ keyword.operator.one-sign.qsp -comment.qsp
+    *pl "body"
+end
+// <- keyword.control.cycle.end.qsp -invalid.illegal.qsp
+--
+
+# if__line_comment_does_not_open_block
+if $a & ! header comment:
+// <- meta.begin_condition.qsp keyword.control.conditional.begin.qsp -invalid.illegal.qsp
+//      ^ comment.qsp punctuation.definition.comment.qsp
+    *pl "body"
+//  ^ keyword.statement.star.qsp -comment.qsp
+end
+// <- invalid.illegal.qsp meta.excess_end.qsp
+--
+
+# else__string_colon_is_not_conditional
+if $a:
+// <- meta.begin_condition.qsp keyword.control.conditional.begin.qsp -invalid.illegal.qsp
+    *pl "then"
+else *pl "inline:else"
+// <- meta.begin_else.qsp keyword.control.conditional.else.qsp -invalid.illegal.qsp
+//       ^ string.quoted.double.qsp
+    *pl "dead"
+//  ^ comment.qsp
+end
+// <- keyword.control.conditional.end.qsp -invalid.illegal.qsp
+--
+
+# braced__comment_colon_after_inline_body
+{
+// <- punctuation.section.block.begin.qsp
+    if $a: *pl "inline" ! comment:
+//  ^^ meta.begin_condition.qsp keyword.control.conditional.begin.qsp -invalid.illegal.qsp
+    else
+//  ^^^^ invalid.illegal.qsp meta.excess_else.qsp
+    end
+//  ^^^ invalid.illegal.qsp meta.excess_end.qsp
+}
+// <- punctuation.section.block.end.qsp -invalid.illegal.qsp

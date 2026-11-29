@@ -205,6 +205,13 @@
             "details": "ARRTYPE([$имя_массива], [индекс_элемента])"
         },
         {
+            "trigger": "arrkey",
+            "contents": "arrkey(${1:\\$array_name},${2:0})${0}",
+            "kind": "Function",
+            "annotation": "Ключ элемента массива",
+            "details": "ARRKEY([$имя_массива], [#позиция])"
+        },
+        {
             "trigger": "arrpack",
             "contents": "arrpack(${1:\\$array_name},${2:0},${3:arrsize(${1:\\$array_name})})${0}",
             "kind": "Function",

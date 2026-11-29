@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
+from typing import List, Optional, Tuple
 import unittest
 from unittest.mock import Mock, call, patch
 
@@ -463,14 +464,198 @@ class BuilderSettingsTests(TemporaryProjectTestCase):
         self.converter_log.assert_not_called()
 
 
-# Compile only the command class, never QSP.py's Sublime/workspace import hooks.
-def command_class(name, namespace):
+# Compile only the requested definition, never QSP.py's Sublime/workspace import hooks.
+def source_definition(name, namespace):
     path = PACKAGE / 'QSP.py'
     tree = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
-    node = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == name)
+    node = next(
+        node for node in tree.body
+        if (isinstance(node, ast.ClassDef) and node.name == name)
+        or (isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == name for target in node.targets))
+    )
     module = ast.Module(body=[node], type_ignores=[])
     exec(compile(module, str(path), 'exec'), namespace)
     return namespace[name]
+
+
+def command_class(name, namespace):
+    return source_definition(name, namespace)
+
+
+class _Region:
+    def __init__(self, a, b):
+        self.a = a
+        self.b = b
+
+    def begin(self):
+        return self.a
+
+    def end(self):
+        return self.b
+
+
+class _CompletionItem:
+    def __init__(self, trigger, **kwargs):
+        self.trigger = trigger
+        self.__dict__.update(kwargs)
+
+
+class _ViewSettings:
+    def __init__(self, data=None):
+        self.data = dict(data or {})
+
+    def get(self, key, default=None):
+        return self.data.get(key, default)
+
+    def set(self, key, value):
+        self.data[key] = value
+
+
+class _NamelessQspView:
+    def __init__(self, text):
+        self.text = text
+        self.syntax_name = 'QSP'
+        self._settings = _ViewSettings({'auto_complete_selector': 'source.qsp'})
+
+    def file_name(self):
+        return None
+
+    def syntax(self):
+        return SimpleNamespace(name=self.syntax_name)
+
+    def match_selector(self, point, selector):
+        return selector == 'meta.gametext.qsp'
+
+    def line(self, point):
+        return _Region(0, len(self.text))
+
+    def substr(self, region):
+        return self.text[region.begin():region.end()]
+
+    def settings(self):
+        return self._settings
+
+
+class QspUiScopeTests(unittest.TestCase):
+    def setUp(self):
+        self.sublime = SimpleNamespace(
+            Region=_Region,
+            View=object,
+            Window=object,
+            Edit=object,
+            AutoCompleteFlags=int,
+            CompletionItem=_CompletionItem,
+            INHIBIT_WORD_COMPLETIONS=1,
+            INHIBIT_EXPLICIT_COMPLETIONS=2,
+            COMPLETION_FORMAT_SNIPPET=3,
+            KIND_SNIPPET=4,
+        )
+        self.namespace = {
+            'sublime': self.sublime,
+            'sublime_plugin': SimpleNamespace(
+                EventListener=object, WindowCommand=object, TextCommand=object,
+            ),
+            'List': List,
+            'Optional': Optional,
+            'Tuple': Tuple,
+            'CommandArgs': Optional[dict],
+            'QspWorkspace': SimpleNamespace(
+                view_syntax_is_wrong=lambda view: view.syntax() is None or view.syntax().name != 'QSP',
+            ),
+            'const': const,
+        }
+        source_definition('_NEWLOC_BODY', self.namespace)
+
+    def test_new_location_completion_is_scope_based_in_nameless_view(self):
+        listener = source_definition('QspAutocomplete', self.namespace)()
+        body = self.namespace['_NEWLOC_BODY']
+        cases = [
+            ('#', '#', ' ' + body),
+            ('# ', '# ', body),
+            ('newloc', 'newloc', '# ' + body),
+        ]
+        for text, prefix, expected in cases:
+            with self.subTest(text=text):
+                view = _NamelessQspView(text)
+                items, flags = listener.on_query_completions(view, prefix, [len(text)])
+                self.assertEqual(len(items), 1)
+                self.assertEqual(items[0].completion, expected)
+                self.assertEqual(items[0].completion_format, self.sublime.COMPLETION_FORMAT_SNIPPET)
+                self.assertEqual(flags, self.sublime.INHIBIT_WORD_COMPLETIONS
+                                 | self.sublime.INHIBIT_EXPLICIT_COMPLETIONS)
+
+    def test_gametext_autocomplete_is_tuned_for_nameless_qsp_view(self):
+        listener = source_definition('QspAutocomplete', self.namespace)()
+        view = _NamelessQspView('# ')
+
+        listener.on_load(view)
+
+        self.assertEqual(view.settings().get('auto_complete_selector'),
+                         'source.qsp, meta.gametext.qsp')
+        self.assertEqual(view.settings().get('auto_complete_triggers'),
+                         [{'selector': 'meta.gametext.qsp', 'characters': '#'}])
+
+    def test_manual_syntax_assignment_is_tuned_after_load(self):
+        listener = source_definition('QspAutocomplete', self.namespace)()
+        view = _NamelessQspView('')
+        view.syntax_name = 'Plain Text'
+
+        listener.on_load(view)
+        self.assertEqual(view.settings().get('auto_complete_selector'), 'source.qsp')
+
+        view.syntax_name = 'QSP'
+        listener.on_post_text_command(view, 'set_syntax', None)
+        listener.on_modified(view)
+
+        self.assertEqual(view.settings().get('auto_complete_selector'),
+                         'source.qsp, meta.gametext.qsp')
+        self.assertEqual(view.settings().get('auto_complete_triggers'),
+                         [{'selector': 'meta.gametext.qsp', 'characters': '#'}])
+
+    def test_syntax_window_command_tunes_the_active_nameless_view(self):
+        listener = source_definition('QspAutocomplete', self.namespace)()
+        view = _NamelessQspView('')
+        view.syntax_name = 'QSP'
+        window = SimpleNamespace(active_view=Mock(return_value=view))
+
+        listener.on_post_window_command(window, 'set_syntax', None)
+
+        self.assertEqual(view.settings().get('auto_complete_selector'),
+                         'source.qsp, meta.gametext.qsp')
+        self.assertEqual(view.settings().get('auto_complete_triggers'),
+                         [{'selector': 'meta.gametext.qsp', 'characters': '#'}])
+
+    def test_qspgame_snippet_targets_gametext_scope(self):
+        snippet = (PACKAGE / 'Snippets' / 'newgamefile.sublime-snippet').read_text(encoding='utf-8')
+
+        self.assertIn('<tabTrigger>qspgame</tabTrigger>', snippet)
+        self.assertIn('<scope>source.qsp meta.gametext.qsp</scope>', snippet)
+
+    def test_new_game_command_uses_its_own_named_syntax_path(self):
+        new_view = object()
+        window = SimpleNamespace(
+            new_file=Mock(return_value=new_view),
+            focus_view=Mock(),
+            run_command=Mock(),
+        )
+        command = source_definition('QspNewGameCommand', self.namespace)()
+        command.window = window
+
+        command.run()
+
+        window.new_file.assert_called_once_with(syntax='Packages/QSP/qsp.sublime-syntax')
+        window.focus_view.assert_called_once_with(new_view)
+        window.run_command.assert_called_once_with('qsp_new_game_head')
+
+    def test_new_game_head_inserts_the_template(self):
+        view = SimpleNamespace(insert=Mock())
+        command = source_definition('QspNewGameHeadCommand', self.namespace)()
+        command.view = view
+
+        command.run(None)
+
+        view.insert.assert_called_once_with(None, 0, ''.join(const.QSP_START_TEMPLATE))
 
 
 class BuildCommandSettingsTests(TemporaryProjectTestCase):

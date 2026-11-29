@@ -2,7 +2,7 @@
 ---
 # http://www.sublimetext.com/docs/3/syntax.html
 #
-# Quest Soft Player Language: https://qsp.org/
+# Quest Soft Player 5.9.6+ Language: https://qsp.org/
 #
 # Формат qloc: ОДИН ФАЙЛ = ОДНА ЛОКАЦИЯ.
 #   - начало локации = начало файла, конец локации = конец файла;
@@ -27,16 +27,18 @@ contexts:
   main: # весь файл — тело одной локации
     # `- include: qspdocs` сюда НЕ входит: doc-строка `!@ #… - …` трактуется как в
     # ТЕЛЕ qsps — обычный спец-комментарий (`avs_speccomments`), а не `meta.gametext`.
-    # Инвариант: qspdocs живёт ТОЛЬКО в тексте между локациями qsps (`diff`); в qloc
+    # Инвариант: qspdocs живёт ТОЛЬКО в тексте между локациями qsps (`gametext`); в qloc
     # такого текста нет, любое `!@ #…` — строка ТЕЛА → location_body.
     # qsps-подобные границы локации → самостоятельные statements (без push-блока);
     # оба маркера — строго колонка 0 (инвариант границ локаций, как в qsps).
-    - match: ^(#)\s?.+$
+    # S-08/S-10: после `#` обязателен separator, иначе `#result`/`#args` уходят в marker;
+    # имя не должно быть пустым; хвостовой whitespace допускается.
+    - match: '^#[ \t]+\S(?:[^\r\n]*?\S)?[^\S\r\n]*\r?$'
       scope: constant.character.qsp avs_locstart
     # Конец локации — ТОЛЬКО `--` (grammar `endLocMarker = "--"`, как в qsps).
-    # Одиночный `-` — обычный код: правило его не матчит, строка уходит в location_body
-    # (унарный operator); отдельное invalid-правило не нужно — `-` легален в выражениях.
-    - match: ^(--)(.*?)$
+    # Комментарий допустим только после separator: `--2` — повторный унарный минус,
+    # а не marker. Одиночный `-` также остаётся обычным кодом в location_body.
+    - match: '^(--)(?:[ \t]+(.*))?$'
       captures:
         1: variable.parameter.url.qsp avs_locend
         2: entity.name.function entity.name avs_locend_comments

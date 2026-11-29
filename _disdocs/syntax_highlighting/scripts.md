@@ -21,7 +21,11 @@ python _disdocs/syntax_highlighting/check_all.py      # ожид.: RESULT: PASS
   запретом дубликатов ключей (Sublime берёт первый, PyYAML — последний), резолв
   `include`/`push`, баланс скобок в regex, проверка переменных (висящих `{{...}}`
   и неиспользуемых), парность plain/braced-контейнеров (п.5.1) и побайтовая
-  сверка braced-региона (импортирует `gen_braced`). Отдельный запуск:
+  сверка braced-региона (импортирует `gen_braced`) и контракт интеграции S-13
+  между синтаксисом, completions, `QSP_CMD_TIPS` и внешним PEG-референсом.
+  Контракт различает декларацию `ALIAS` и обе роли `EXEC`: оператор и префикс гиперссылки.
+  PEG-проверки выполняются только при наличии неверсионируемого `qsp_grammar.peg`.
+  Отдельный запуск:
   `python …/check_syntax_phase1.py` (опция `--root <путь>`).
 - **`check_syntax_asserts.py`** — контроль scope-ассертов в `syntax_test_*.qsps`
   и `syntax_test_*.qloc` БЕЗ Sublime: ловит «инертные» ассерты без `//`, вылет

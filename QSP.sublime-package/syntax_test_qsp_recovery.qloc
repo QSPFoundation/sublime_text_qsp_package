@@ -1,0 +1,39 @@
+// SYNTAX TEST "Packages/QSP/qsp.qloc.sublime-syntax"
+S-03 — qloc boundary-like statements remain non-destructive
+
+! qloc has no gametext and no invalid qsps recovery root. Column-0 `--` inside
+! unclosed containers must unwind to main and remain a cosmetic locend statement.
+
+# cosmetic__location_start
+act "x":
+-2
+// <- keyword.operator.one-sign.qsp -invalid.illegal.qsp -avs_locend
+end
+// <- keyword.control.action.end.qsp -invalid.illegal.qsp
+
+set $x = (1 +
+    -2)
+//  ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//   ^ constant.numeric.qsp -invalid.illegal.qsp
+//    ^ punctuation.section.parens.end.qsp
+
+set $y = (1 +
+    --2)
+//  ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp -avs_locend
+//   ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp -avs_locend
+//     ^ punctuation.section.parens.end.qsp
+
+set $z = ([1,
+    2
+-- cosmetic__locend_after_two_unclosed_brackets
+// <- variable.parameter.url.qsp avs_locend -invalid.illegal.qsp -meta.gametext.qsp
+set $after = 3
+//           ^ constant.numeric.qsp -meta.gametext.qsp -meta.group.parens.multiline.qsp -meta.group.brackets.multiline.qsp
+
+act "deep":
+    set $deep = (((1 +
+        2
+-- cosmetic__locend_after_deep_unclosed_containers
+// <- variable.parameter.url.qsp avs_locend -invalid.illegal.qsp -meta.gametext.qsp
+set $after_deep = 4
+//                ^ constant.numeric.qsp -meta.gametext.qsp -meta.group.parens.multiline.qsp

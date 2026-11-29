@@ -1,8 +1,7 @@
-# План рефакторинга подсветки синтаксиса QSP (Sublime Text)
+# Архитектура подсветки синтаксиса QSP (Sublime Text)
 
-> Файл-дорожная карта. Детальный переносимый контекст (понимание задачи,
-> решения, инварианты, статус шагов) — в истории git (`HANDOFF.md`/`CONTEXT.md`
-> удалены по завершении работы). Проверочные скрипты — в [`scripts.md`](./scripts.md).
+> Актуальное устройство трёх синтаксисов и инварианты. Текущий этап и статус —
+> в [`handoff.md`](../../handoff.md), проверочные скрипты — в [`scripts.md`](./scripts.md).
 
 ## Цель
 
@@ -29,9 +28,9 @@ qsp_base.sublime-syntax        (hidden, scope: source.qsp.base)
         ▲ extends                         ▲ extends
         │                                 │
 qsp.sublime-syntax              qsp.qloc.sublime-syntax
-  (qsps, scope: source.qsp)       (qloc, scope: source.qloc.qsp)
-  - main: header → diff           - main: границы-statements + всё тело как код
-  - location_def (# ... --)       - начало/конец локации НЕ открывают блок
+  (qsps, scope: source.qsp)       (qloc, scope: source.qsp.qloc)
+  - main: header → gametext          - main: границы-statements + всё тело как код
+  - location_def (# ... --)          - начало/конец локации НЕ открывают блок
   - qspgame_header
   - между-локационный комментарий
 ```
@@ -46,12 +45,17 @@ qsp.sublime-syntax              qsp.qloc.sublime-syntax
 | Контекст                                    | Где определён / инклюднут                                                                                         | Зачем                                                                                                                                           |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `qspgame_header`                            | только `qsp.sublime-syntax#main`                                                                                  | заголовок `QSP-Game` первой строкой                                                                                                             |
-| `location_def`, `diff`, `meta.gametext.qsp` | только qsps                                                                                                       | границы локаций и текст между ними                                                                                                              |
-| `qspdocs` (`!@ #… - …`)                     | контекст в `qsp_base`, инклюднут в **ОБОИХ** форматах: `qsp.sublime-syntax#diff` И `qsp.qloc.sublime-syntax#main` | НЕ оверинклюд: в qloc `!@`-строка формально `!`-комментарий, но док-описанию сознательно даётся `entity.other.attribute-name.documentation.qsp` |
+| `location_def`, `gametext`, `meta.gametext.qsp` | только qsps                                                                                                       | границы локаций и текст между ними                                                                                                              |
+| `qspdocs` (`!@ #… - …`)                     | контекст в `qsp_base`, инклюднут только в `qsp.sublime-syntax#gametext` | документационные ссылки оформляются лишь между локациями qsps; префикс `#`/`$`/`%` необязателен |
 | `preprocessor` (`!@pp:`)                    | `qsp_base`: `body_common_mid` + `string_common`                                                                   | директива препроцессора работает в обоих форматах                                                                                               |
 | `*_braced` двойники                         | `qsp_base`, регион `@begin-generated`                                                                             | тело внутри `{…}`; генерируются `gen_braced.py`, руками не правятся                                                                             |
 
-Следствие: `qspdocs`/`preprocessor` в qloc — намеренное решение, НЕ повод «чистить» их оттуда.
+Корневые scope видимых форматов — `source.qsp` и `source.qsp.qloc`. Второй
+является дочерним по отношению к `source.qsp`, поэтому qsps-селекторы тем и
+плагинов действуют также на `.qloc`. Прежнее `source.qloc.qsp` не используется.
+
+Следствие: `qspdocs` в qloc намеренно не включён — `!@`-строка остаётся
+спец-комментарием тела локации. `preprocessor` работает в обоих форматах.
 
 ## meta-scope заголовков блоков (P4.4, 2026-10-29)
 
@@ -79,14 +83,145 @@ match заголовка (так устроен `act` с самого начал
 - braced-двойники этих правил живут в регионе `@begin-generated` и правятся только
   через `gen_braced.py --write`.
 
-## Фикстуры автотестов (`syntax_test_*.qsps`)
+Структурное двоеточие заголовков `if`/`act`/`loop`/`elseif`/`else`
+разбирается лексически: строки, комментарии и вложенные скобки имеют собственные
+контексты и не меняют блок-состояние. Общий слой `header_common` подключает
+`location_body`, а его braced-двойник — `location_body_braced`, поэтому
+`comments_in_brace` и остальная механика `{…}` сохраняются без ручных зеркал.
+`multiline_loop_pending_prewhile` не снимается на newline после закрытия
+многострочной скобки: `while` может начинаться на следующей строке. А вот
+`multiline_loop_pending` (уже найден `while`), `multiline_if_pending` и
+`multiline_act_pending` завершаются на newline. Поэтому заголовок с закрытой
+скобкой без `:` не оставляет застрявшего кадра и его `--` остаётся валидной
+границей qsps; для recovery-кейса нужна незакрытая скобка либо pre-while
+pending-контекст.
 
-Правятся **руками**: генератор (`gen_syntax_tests.py` + `cases_phases_7_8_9.py`),
-которым они создавались, в репозиторий не попал. Геометрия карет проверяется без
-Sublime: `python _disdocs/syntax_highlighting/check_syntax_asserts.py` (отчёт,
+Границы локаций S-03: `wrongclose_locend` — нулевой lookahead `^(?=--)`,
+снимающий по одному застрявшему кадру без потребления текста. В qsps корень
+`location_root` при top-level открывателе создаёт `location_recovery_root` и
+`location_body_opener`; закрытые контейнеры снимают эту пару, а незакрытые на
+реальной границе доходят до recovery-root, который красит только `--` invalid и
+возвращает gametext. В qloc тот же unwind доходит до main, где `--` остаётся
+косметическим `avs_locend`. Одинарный `-` и indented `--` границами не являются.
+
+Косметические маркеры qloc S-08 требуют separator: `^#[ \t]+.+$` для начала и
+`^(--)(?:[ \t]+(.*))?$` для конца. Поэтому `#result`/`#args` и `--2` остаются
+кодом тела локации, а `# name`, `--` и `-- comment` сохраняют marker-scopes.
+Маркеры qloc по-прежнему не открывают и не закрывают блок.
+
+Многострочные выражения S-05: `continuation_head` поглощает отступ перед
+символьными операторами, запятой, `&`, word-операторами и `no` на новой строке
+внутри скобок. `continuation_tail` защищает оператор в конце строки, включая
+унарный `no`. В `left_operand` добавлена `]`, а `left_operand`/`right_operand`
+используют Unicode-класс букв вместо ASCII-only `\w`; поэтому оператор после
+закрытого tuple и кириллические операнды не считаются ошибочными.
+
+Подвыражения S-06: `subex` соответствует `stringSubexpression = "<<" mws
+multilineExpression mws ">>"` и больше не красит голый newline как ошибку.
+`continuation_head`/`continuation_tail` включены и в embedded-контекст, а
+`operacion_subex` получает unary-minus перед бинарными проверками. Закрывающее
+`>>` остаётся первым правилом `subexpression`, а `(?!>>)` в его one-sign-правилах
+не даёт диагностическому матчу начаться на пробеле перед delimiter и съесть
+первый `>`. Одиночный `>` внутри выражения разбирается оператором, а `>>` —
+завершающим delimiter. Вложенные строки, скобки и `{…}` по-прежнему обрабатываются
+своими контекстами.
+
+Перенос строки S-07: только литеральный ASCII-пробел перед `_` в конце строки
+открывают `line_continuation_head`. Кадр остаётся на стеке через newline,
+обрабатывает на следующей строке цепочку `_`, отступ или ведущий
+оператор/запятую/`&`/`no`, затем pop'ится в исходный родительский контекст.
+Поэтому plain/braced-тело, заголовки, круглые и квадратные скобки, а также
+`<< … >>` сохраняют свои закрывающие токены и не получают ложный
+missing-left-operand. Таб + `_` остаётся отрицательным контролем; внутри обычных
+строк и комментариев continuation не включается. Правило подключено и в
+`subex_tail`.
+
+## Политика пропущенных аргументов (S-12)
+
+Источники истины разделены по слоям:
+
+- [`qsp_grammar.peg`](./qsp_grammar.peg) задаёт только формы вызова: без аргументов,
+  `()`, один аргумент или список. Он намеренно не кодирует арность встроенных
+  statement/function.
+- Анализатор QSP проверяет семантическую арность и возвращает точный диапазон в
+  `invalidBuiltinArgCount`.
+- Подсветка отвечает только за грамматические ошибки операндов и узкие
+  завершённые лексические случаи, перечисленные ниже.
+
+| Случай | Подсветка | Обоснование |
+| --- | --- | --- |
+| Голый `GOTO`/`GT`/`XGOTO`/`XGT`/`GOSUB`/`GS` до EOL, `&`, комментария или `}` | `invalid.illegal.qsp` | Первый аргумент обязателен; это существующая проверка completion/navigation-слоя |
+| Голый `JUMP` до тех же границ | `invalid.illegal.qsp` | Первый аргумент обязателен; сохраняет `label_to_jump.qsp` |
+| `goto()`, `jump()` и другие пустые скобки | Без syntax-invalid | Форма допускается PEG; арность проверяет анализатор |
+| Любые другие обязательные statement/function без аргументов | Без syntax-invalid | Полная таблица арности дублировала бы анализатор и расходилась с версией QSP |
+| Обязательные операнды word/one-sign/two-sign операторов, `no`, запятой | Существующие `avs_wrong_*` | Ошибка следует из expression-грамматики |
+| `&` в теле локации | Только `keyword.operator.ampersand.qsp` | Это разделитель statements; ведущий/замыкающий `&` допустим |
+| `&` внутри `(...)`, `[...]`, `<< ... >>` | Бинарный оператор; нужны оба операнда | В этих контекстах `&` входит в выражение, а не разделяет statements |
+| Запятая внутри pushed expression-контекстов | Та же диагностика missing-left/right, что и в теле | Открывающая скобка уже потреблена, поэтому используется lookbehind вместо `\K` |
+
+Для ведущего expression-`&` сохранён legacy-маркер
+`avs_wrong_comma_with_out_left`; отсутствие правого операнда получает отдельный
+`avs_wrong_ampersand_with_out_right`. `continuation_tail` защищает `&` в конце
+строки, если выражение продолжается на следующей строке.
+
+### Инвентарь арности (проверено анализатором)
+
+Диапазоны ниже принадлежат анализатору и не перенесены в regex подсветки.
+
+| Категория | Statement/function | Диапазон |
+| --- | --- | --- |
+| Без аргументов | `FREELIB`, `EXIT`, `KILLALL`, `CLA`, `CLS`, `CMDCLEAR`, `CMDCLR`, `REFINT`, `UNSELECT`, `UNSEL`, `CLR`, `CLEAR`, `*CLR`, `*CLEAR` | `0` |
+| Необязательные | `CLOSE`, `OPENGAME`, `SAVEGAME`, `KILLOBJ`, `RESETOBJ`, `VIEW`, `PL`, `P`, `NL`, `*PL`, `*P`, `*NL` | `0..1` |
+| Необязательные | `KILLVAR` | `0..2` |
+| Обязательные | `INCLIB`, `OPENQST`, `DELACT`, `JUMP`, `SHOWOBJS`, `SHOWSTAT`, `SHOWACTS`, `SHOWINPUT`, `MSG`, `SETTIMER`, `WAIT` | `1` |
+| Обязательные, вариативные | `ADDOBJ`, `MENU` | `1..3` |
+| Обязательные | `DELOBJ`, `PLAY`, `SORTARR` | `1..2` |
+| Обязательные | `MODOBJ`, `SETVAR` | `2..3` |
+| Обязательные, вариативные | `DYNAMIC`, `GOTO`, `GT`, `XGOTO`, `XGT`, `GOSUB`, `GS` | `1..20` |
+| Обязательные | `COPYARR`, `UNPACKARR` | `2..4` |
+| Обязательные | `SCANSTR` | `3..4` |
+| Без аргументов | `COUNTOBJ`, `MSECSCOUNT`, `RND`, `CURLOC`, `QSPVER`, `SELOBJ`, `SELACT`, `CURACTS`, `CUROBJS`, `USER_TEXT`, `USRTXT`, `MAINTXT`, `STATTXT` | `0` |
+| Обязательные | `DESC`, `VAL`, `INPUT`, `GETOBJ`, `ARRSIZE`, `ISNUM`, `TRIM`, `UCASE`, `LCASE`, `LEN`, `STR`, `ISPLAY` | `1` |
+| Обязательные, вариативные | `MAX`, `MIN`, `DYNEVAL`, `FUNC` | `1..20` |
+| Обязательные | `RAND` | `1..3` |
+| Обязательные | `IIF` | `3` |
+| Обязательные | `ARRTYPE` | `1..2` |
+| Обязательные | `ARRITEM`, `STRCOMP` | `2` |
+| Обязательные | `ARRPACK` | `1..3` |
+| Обязательные | `ARRPOS`, `ARRCOMP`, `STRFIND`, `STRPOS`, `INSTR` | `2..3` |
+| Обязательные | `MID` | `2..3` |
+| Обязательные | `REPLACE` | `2..4` |
+| Обязательные | `RGB` | `3..4` |
+| Требуют expression | `LOC`, `OBJ` | `1` |
+
+Пакет ориентирован на QSP 5.9.6+. `ARRKEY` (`1..2`), `INSVAR` и `ALIAS`
+включены в синтаксис, автодополнение, подсказки и регрессии; их точная арность
+по-прежнему принадлежит анализатору. `ALIAS` — декларация
+(`keyword.declaration.variables.qsp`), как `local`/`set`/`let`, а не обычный statement.
+`EXEC` поддерживается в двух ролях: оператор `EXEC([строка])` отправляет строку плееру
+и включён в `kw_statements`, completions и `statementName`; `EXEC:` — отдельный
+префикс гиперссылки. Обе роли описаны в подсказке и покрыты регрессиями.
+
+## Фикстуры scope-ассертов
+
+В пакете 11 фикстур; все правятся руками. Полное назначение и правила запуска —
+в [`arch_scope_assertions.md`](./arch_scope_assertions.md).
+
+| Формат | Файлы |
+| --- | --- |
+| qsps | `syntax_test_qsp.qsps`, `syntax_test_qsp_continuation.qsps`, `syntax_test_qsp_header_colons.qsps`, `syntax_test_qsp_loc_end_guard.qsps`, `syntax_test_qsp_multiline_headers.qsps`, `syntax_test_qsp_nested_brackets.qsps`, `syntax_test_qsp_recovery.qsps`, `syntax_test_qsp_subexpressions.qsps` |
+| qloc | `syntax_test_qsp.qloc`, `syntax_test_qsp_nested_brackets.qloc`, `syntax_test_qsp_recovery.qloc` |
+
+Геометрия кареток проверяется без Sublime:
+`python -B _disdocs/syntax_highlighting/check_syntax_asserts.py` (отчёт,
 exit 1 при проблемах; `--write` — механическая починка спанов `punctuation.*` /
-`meta.*`). `qspdocs`-правило №1: `...` между ссылками — **литеральное** многоточие
-(P4.1), вокруг допускаются горизонтальные пробелы `[ \t]*`.
+`meta.*`). Единый статический гейт — `python -B
+_disdocs/syntax_highlighting/check_all.py`. Финальная семантика scope проверяется
+только живым `Tools → Build With… → Syntax Test` в Sublime Text.
+
+`qspdocs`-правило №1: `...` между ссылками — **литеральное** многоточие (P4.1),
+вокруг допускаются горизонтальные пробелы `[ \t]*`; префикс ссылки (`#`, `$`, `%`)
+необязателен (S-11).
 
 Полный обзор проверочных скриптов (что делает каждый, как запустить, какие
 разовые миграции уже сняты) — [`scripts.md`](./scripts.md).

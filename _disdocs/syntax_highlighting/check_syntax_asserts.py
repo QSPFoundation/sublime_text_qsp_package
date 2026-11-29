@@ -16,9 +16,10 @@
 
 Что проверяет:
   1) «инертные» ассерты (без `//`) — молча не проверяют ничего;
-  2) каретки уходят за конец строки-цели;
-  3) каретки стоят на ПРОБЕЛЕ (ассерт тогда не про символ — типичная ошибка
-     ручной геометрии: `// ^` попадает в колонку 3, а токен — в 4);
+  2) каретки полностью или частично уходят за конец строки-цели;
+  3) каретки стоят на ПРОБЕЛЕ в positive/mixed-ассертах (ошибка геометрии);
+     negative-only ассерт может проверять пробел, чтобы доказать отсутствие scope
+     у отступа (S-09);
   4) спан `punctuation.*` длиннее одного символа (должен быть ровно сам знак);
   5) спан `meta.*` захватывает закрывающую скобку/пробел на конце;
   6) предупреждение: цель ассерта лежит ВНЕ локаций (`meta.gametext`) — законно
@@ -77,9 +78,12 @@ def audit(name: str, write: bool) -> int:
             if body.startswith("#"):
                 in_loc = code_in_loc = True
             elif body.startswith("--"):
-                # `--` закрывает локацию, но САМА ещё принадлежит ей (её scope ставит
-                # правило из location_body) — иначе ассерты про `--` вне локации.
-                in_loc, code_in_loc = False, True
+                if name.endswith(".qloc"):
+                    # В qloc граница косметическая: файл остаётся телом одной локации.
+                    in_loc, code_in_loc = True, True
+                else:
+                    # `--` закрывает qsps-локацию, но САМА ещё принадлежит ей.
+                    in_loc, code_in_loc = False, True
             else:
                 code_in_loc = in_loc
             code, code_no = body, i + 1
@@ -107,9 +111,17 @@ def audit(name: str, write: bool) -> int:
         if not text:
             problems += 1
             print(f"{name}:{i + 1}: кареты за концом строки-кода (L{code_no})")
-        elif not text.strip():
+        elif len(text) < len(run):
             problems += 1
-            print(f"{name}:{i + 1}: каретки на пробеле [{text}] — ассерт не про символ (L{code_no})")
+            print(
+                f"{name}:{i + 1}: кареты частично уходят за конец строки-кода "
+                f"(L{code_no}): проверено {len(text)} из {len(run)} символов"
+            )
+        elif not text.strip():
+            scope_tokens = scopes.split()
+            if not scope_tokens or not all(token.startswith('-') for token in scope_tokens):
+                problems += 1
+                print(f"{name}:{i + 1}: каретки на пробеле [{text}] — ассерт не про символ (L{code_no})")
         elif "punctuation." in scopes and len(run) > 1:
             # пунктуация — ровно один знак: оставляем последний символ блока
             if text[-1] in "()[]{}" or text[-1] in CLOSERS:

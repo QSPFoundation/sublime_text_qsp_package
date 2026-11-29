@@ -9,6 +9,13 @@
             "details": "INCLIB [$путь к файлу игры]"
         },
         {
+            "trigger": "alias",
+            "contents": "alias ${1:переменные} = ${2:\\$массивы}${0}",
+            "kind": ["keyword", "o", "Operator"],
+            "annotation": "Объявление локальных переменных-псевдонимов массивов",
+            "details": "ALIAS [имена переменных] = [$имена массивов]"
+        },
+        {
             "trigger": "goto",
             "contents": "goto '${1:location name}'",
             "kind": ["keyword", "o", "Operator"],
@@ -170,6 +177,13 @@
             "details": "CMDCLEAR"
         },
         {
+            "trigger": "cmdclr",
+            "contents": "cmdclr",
+            "kind": ["keyword", "o", "Operator"],
+            "annotation": "Очистка строки ввода",
+            "details": "CMDCLR"
+        },
+        {
             "trigger": "copyarr",
             "contents": "copyarr '${1:\\$новый_массив}','${2:\\$старый_массив}'${0}",
             "kind": ["keyword", "o", "Operator"],
@@ -198,6 +212,13 @@
             "details": "EXIT - прервать выполнение кода локации"
         },
         {
+            "trigger": "exec",
+            "contents": "exec('${1:строка}')${0}",
+            "kind": ["keyword", "o", "Operator"],
+            "annotation": "Отправить строку плееру",
+            "details": "EXEC([строка]) — оператор; EXEC: — префикс гиперссылки"
+        },
+        {
             "trigger": "gosub",
             "contents": "gosub '${1:название локации}'",
             "kind": ["keyword", "o", "Operator"],
@@ -210,6 +231,13 @@
             "kind": ["keyword", "o", "Operator"],
             "annotation": "Выполнить код локации",
             "details": "GS [$локация],[аргументы...]"
+        },
+        {
+            "trigger": "insvar",
+            "contents": "insvar ${1:\\$имя_переменной}, ${2:значение}${3:, ${4:индекс}}${5:, ${6:новая_позиция}}${0}",
+            "kind": ["keyword", "o", "Operator"],
+            "annotation": "Вставка значения в массив",
+            "details": "INSVAR [$имя переменной],[значение],[индекс],[#новая позиция]"
         },
         {
             "trigger": "jump",

@@ -1,13 +1,11 @@
 // SYNTAX TEST "Packages/QSP/qsp.sublime-syntax"
-QSP-Game Фаза 9 — конец локации -- внутри незакрытой скобки
+QSP-Game S-03 — конец локации -- внутри незакрытой скобки
 
-! Автотест (scope-assertions): `--`, попавший в НЕзакрытую `(` / `[` / "{" или в застрявший pending-заголовок, красится invalid (wrongclose_locend). Деструктивные локи идут ПОСЛЕДНИМИ: guard снимает один уровень стека, поэтому подсветка после них остаётся помятой и новые утверждения были бы ненадёжны. Control-локи (легальный унарный `-` на переносе) — до них.
-! Автотест: строки вида "! <- scope" / "! ^^^ scope" —
-! утверждения о том, какой scope реально выдал синтаксис.
-! ВАЖНО: утверждения правятся РУКАМИ. Генератор (`gen_syntax_tests.py` +
-! `cases_phases_7_8_9.py`), которым файл был создан, в репозиторий НЕ попал —
-! колонки под токенами выставляются вручную; геометрию проверяет
-! `python _disdocs/syntax_highlighting/check_syntax_asserts.py` (см. HANDOFF §1n).
+! Автотест (scope-assertions): `--`, попавший в НЕзакрытую `(` / `[` / "{" или в застрявший pending-заголовок, красится invalid в qsps recovery-root. Zero-width guard снимает все застрявшие кадры, поэтому после каждой деструктивной локи проверяется возврат в `meta.gametext.qsp`. Заголовок после `while` с закрытой скобкой завершается переносом строки и остаётся валидным контрольным случаем. Глубокие вложенные случаи — в `syntax_test_qsp_recovery.qsps`.
+! Утверждения используют фиксированный префикс Sublime `//`; колонки и спаны
+! правятся вручную. Геометрию проверяет
+! `python -B _disdocs/syntax_highlighting/check_syntax_asserts.py`,
+! правила и инвентарь описаны в `_disdocs/syntax_highlighting/arch_scope_assertions.md`.
 
 # control__перенос_с_унарным_минусом
 if (1 +
@@ -42,6 +40,8 @@ if (a and
     *pl "нет закрывающей скобки"
 -- unclosed__круглая_скобка_в_заголовке
 // <- invalid.illegal.qsp
+recovered gametext after round header
+// <- comment.block meta.gametext.qsp -meta.location.qsp
 
 # unclosed__квадратная_скобка_в_аргументе
 act ("объект", arr[0,
@@ -52,8 +52,10 @@ act ("объект", arr[0,
     *pl "нет закрывающей ]"
 -- unclosed__квадратная_скобка_в_аргументе
 // <- invalid.illegal.qsp
+recovered gametext after square argument
+// <- comment.block meta.gametext.qsp -meta.location.qsp
 
-# unclosed__заголовок_без_двоеточия
+# control__заголовок_без_двоеточия_завершён_переносом
 loop while (i <
 // <- keyword.control.cycle.begin.qsp
 //   ^^^^^ keyword.control.qsp
@@ -61,9 +63,11 @@ loop while (i <
 //  ^ meta.group.parens.multiline.qsp
 //     ^^^^ keyword.control.qsp
 //            ^^ keyword.operator.two-signs.qsp
-    *pl "нет : в конце заголовка"
--- unclosed__заголовок_без_двоеточия
-// <- invalid.illegal.qsp
+    *pl "нет :, но pending-заголовок уже завершён"
+-- control__заголовок_без_двоеточия_завершён_переносом
+// <- keyword.control meta.end_location.qsp -invalid.illegal.qsp
+gametext after completed header without colon
+// <- comment.block meta.gametext.qsp -meta.location.qsp
 
 # unclosed__фигурная_скобка
 {
@@ -72,3 +76,5 @@ loop while (i <
 //   ^^ keyword.statement.qsp -invalid.illegal.qsp
 -- unclosed__фигурная_скобка
 // <- invalid.illegal.qsp
+recovered gametext after braced body
+// <- comment.block meta.gametext.qsp -meta.location.qsp

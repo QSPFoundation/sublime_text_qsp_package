@@ -33,6 +33,8 @@ delobj 'Название предмета'
 dynamic $code
 dynamic
 
+exec('notepad.exe')
+
 exit
 
 freelib
@@ -100,6 +102,7 @@ let num = 1234
 set $string = 'dkkdkkdkd'
 
 local a, b, $s = 1, 2, 'f333f'
+alias $localArray = $globalArray
 -- definite_var_statements ---------------------------------
 
 # controls_statements

@@ -3,7 +3,7 @@ QSP-Game Общий алгоритм восстановлений
 ! данный алгоритм предназначен для восстановления с течением времени
 $args[0]
 $args[1]
-# hero.vosst.time
+#          hero.vosst.time    
 !@ объявляем локальные переменные
 local $obj_body_, $property_, $p_name_
 local $gt_last_, frequenсy_, gt_secs_, pik_, rest_

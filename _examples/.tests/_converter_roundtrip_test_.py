@@ -98,13 +98,43 @@ def _diff_report(actual, expected):
 # ---------------- пин-тесты инвариантов фиксов B2/B3/B4 ----------------
 def pins():
     fails = []
-    # B2: хвостовые пробельные символы срезаются из имени локации
-    for raw, want in [('# loc \n', 'loc'), ('# loc\r\n', 'loc'),
-                      ('# loc\x0c\n', 'loc'), ('# loc\x0b\n', 'loc'), ('#  loc  \n', 'loc')]:
+    # B2/S-10: хвостовые пробельные символы срезаются из имени и из региона.
+    for raw, want, region in [('#name\n', 'name', (1, 5)),
+                              ('# name\n', 'name', (2, 6)),
+                              ('#   name\n', 'name', (4, 8)),
+                              ('#\tname\n', 'name', (2, 6)),
+                              ('# name   \n', 'name', (2, 6)),
+                              ('#\tname\t\n', 'name', (2, 6)),
+                              ('# two  words \n', 'two  words', (2, 12)),
+                              ('# loc \n', 'loc', (2, 5)),
+                              ('# loc\r\n', 'loc', (2, 5)),
+                              ('# loc\x0c\n', 'loc', (2, 5)),
+                              ('# loc\x0b\n', 'loc', (2, 5)),
+                              ('#  loc  \n', 'loc', (3, 6))]:
         q = QspsFile(); q.set_src_lines([raw, '-- x ' + '-' * 33 + '\n']); q.split_to_locations()
         got = q.get_locations()[0].name()
         if got != want:
             fails.append(f'B2 {raw!r}: name={got!r} != {want!r}')
+        symbols = q.get_loc_symbols()
+        if len(symbols) != 1 or symbols[0][0] != want or symbols[0][1] != region:
+            fails.append(f'B2 {raw!r}: symbol={symbols!r} != {(want, region)!r}')
+        if ''.join(q.get_src())[region[0]:region[1]] != want:
+            fails.append(f'B2 {raw!r}: region does not select the trimmed name')
+
+    # S-10: смещение заголовка в файле учитывается в регионе имени.
+    prefix = 'inter-location text\n'
+    q = QspsFile(); q.set_src_lines([prefix, '#  padded  \r\n', '-- padded ---\n'])
+    q.split_to_locations()
+    want_region = (len(prefix) + 3, len(prefix) + 9)
+    if q.get_loc_symbols() != [('padded', want_region)]:
+        fails.append(f'S-10 offset: symbols={q.get_loc_symbols()!r} != {([("padded", want_region)])!r}')
+
+    # S-10: пустое или состоящее только из пробелов имя не открывает локацию.
+    for raw in ['#\n', '#   \n', '#\t\t\n']:
+        q = QspsFile(); q.set_src_lines([raw, '-- x ' + '-' * 33 + '\n'])
+        q.split_to_locations()
+        if q.get_locations() or q.get_loc_symbols():
+            fails.append(f'S-10 empty {raw!r}: locations={q.get_locations()!r}, symbols={q.get_loc_symbols()!r}')
 
     # B3: незакрытый `! BASE` -> весь код в run_on_visit (без дублей) + сообщение в консоль
     code = ['open\n', '! BASE\n', "* p 'd'\n", "'a'\n"]

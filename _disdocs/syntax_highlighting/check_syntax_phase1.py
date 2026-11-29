@@ -3,7 +3,7 @@
 резолв include/push, баланс скобок regex, переменные; с Фазы 5 — парность
 plain/braced-контейнеров (п.5.1); с шага 4 — дрейф сгенерированного региона
 braced-двойников (gen_braced.py)."""
-import yaml, re, sys, os
+import ast, json, yaml, re, sys, os
 
 
 class StrictLoader(yaml.SafeLoader):
@@ -146,6 +146,98 @@ for k, f in FILES.items():
     if errs:
         ok = False
 
+# S-10: семантика captures заголовков локаций, а не только баланс regex.
+location_rule = data['qsps']['contexts']['location_def'][0]
+location_re = re.compile(location_rule['match'])
+location_cases = [
+    ('#name\n', 'name'),
+    ('# name\n', 'name'),
+    ('#   name\n', 'name'),
+    ('#\tname\n', 'name'),
+    ('# name   \n', 'name'),
+    ('# name   \r\n', 'name'),
+    ('#\tname\t\n', 'name'),
+    ('# name\x0c\n', 'name'),
+    ('# name\x0b\n', 'name'),
+    ('# two  words \n', 'two  words'),
+    ('#\n', None),
+    ('#   \n', None),
+    ('#\t\t\n', None),
+    ('  # name\n', None),
+]
+location_errs = []
+for raw, want in location_cases:
+    match = location_re.search(raw)
+    if want is None:
+        if match:
+            location_errs.append('%r: пустое/с отступом имя принято' % raw)
+        continue
+    if not match:
+        location_errs.append('%r: заголовок не принят' % raw)
+        continue
+    if match.group(1) != '#' or match.group(2) != want:
+        location_errs.append('%r: captures=%r, ожидались #/%r'
+                             % (raw, match.groups(), want))
+    elif raw[match.start(2):match.end(2)] != want:
+        location_errs.append('%r: capture 2 включает лишний whitespace' % raw)
+
+qloc_rule = data['qloc']['contexts']['main'][0]
+qloc_re = re.compile(qloc_rule['match'])
+qloc_cases = [
+    ('# result\n', True),
+    ('#   result\n', True),
+    ('#\tresult\n', True),
+    ('# result   \n', True),
+    ('#result = -#result\n', False),
+    ('#\n', False),
+    ('#   \n', False),
+    ('  # result\n', False),
+]
+for raw, want in qloc_cases:
+    if bool(qloc_re.search(raw)) != want:
+        location_errs.append('qloc %r: ожидалось совпадение=%r' % (raw, want))
+
+print('location header contracts (S-10): %s'
+      % (location_errs or 'OK'))
+if location_errs:
+    ok = False
+
+# S-14: локальная декларация не должна принимать пробельное «значение» после =.
+local_rule = data['base']['contexts']['kw_declarations'][0]
+local_pattern = local_rule['match']
+for variable in re.findall(r'\{\{(\w+)\}\}', local_pattern):
+    local_pattern = local_pattern.replace(
+        '{{%s}}' % variable, data['base']['variables'][variable])
+# Статический контракт использует ASCII-имена; Onigmo-класс \p{L} здесь не нужен.
+local_re = re.compile(local_pattern.replace(r'\p{L}', 'A-Za-z'))
+local_fallback_rule = next(
+    rule for rule in data['base']['contexts']['kw_declarations']
+    if rule.get('scope') == 'invalid.illegal.qsp')
+local_fallback_re = re.compile(local_fallback_rule['match'])
+local_cases = [
+    ('local a\n', True),
+    ('local a = 0\n', True),
+    ('local a = !x\n', True),
+    ('local a, b = 1\n', True),
+    ("loop local i=0 while i<arrsize('$log') step i+=1: *pl $log[i]\n", True),
+    ('dynamic {local i}\n', True),
+    ('local a = \n', False),
+    ('local a =\n', False),
+    ('local a = \r\n', False),
+    ('local a = \t\n', False),
+]
+local_errs = []
+for raw, want in local_cases:
+    matched = bool(local_re.search(raw))
+    if matched != want:
+        local_errs.append('%r: ожидалось совпадение=%r' % (raw, want))
+    elif not matched and not local_fallback_re.search(raw):
+        local_errs.append('%r: нет invalid fallback' % raw)
+print('local declaration contracts (S-14): %s'
+      % (local_errs or 'OK (%d cases)' % len(local_cases)))
+if local_errs:
+    ok = False
+
 # переменные: нет ли висящих {{...}} на несуществующие имена
 all_vars = set(data['base'].get('variables', {}))
 for k in ('qsps', 'qloc'):
@@ -158,6 +250,103 @@ unused = sorted(all_vars - used_tpl)
 print('declared vars:', len(all_vars), '| undefined {{refs}}:', undef or 'none',
       '| declared-but-unused:', unused or 'none')
 if undef or unused:
+    ok = False
+
+# S-13: versioned builtins must agree across syntax, PEG, completions and tips.
+def completion_triggers(filename):
+    with open(os.path.join(ROOT, 'QSP.sublime-package', 'Completions', filename),
+              encoding='utf-8') as fh:
+        # Sublime completion files allow a trailing comma before the final bracket.
+        payload = json.loads(re.sub(r',(\s*[}\]])', r'\1', fh.read()))
+    return {item['trigger'].lower() for item in payload['completions']}
+
+
+def tip_values():
+    path = os.path.join(ROOT, 'QSP.sublime-package', 'qSpy', 'const.py')
+    with open(path, encoding='utf-8') as fh:
+        tree = ast.parse(fh.read(), filename=path)
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        if any(isinstance(target, ast.Name) and target.id == '_t'
+               for target in node.targets):
+            return {key.value.lower(): value.value
+                    for key, value in zip(node.value.keys, node.value.values)
+                    if isinstance(key, ast.Constant)
+                    and isinstance(key.value, str)
+                    and isinstance(value, ast.Constant)
+                    and isinstance(value.value, str)}
+    raise RuntimeError('QSP_CMD_TIPS source dict _t not found')
+
+
+peg_path = os.path.join(ROOT, '_disdocs', 'syntax_highlighting', 'qsp_grammar.peg')
+peg_available = os.path.isfile(peg_path)
+if peg_available:
+    with open(peg_path, encoding='utf-8') as fh:
+        peg_text = fh.read()
+    statement_names_text = re.search(
+        r'^\s*statementName\s*=(.*?)(?=^\s*functionName\s*=)',
+        peg_text, re.M | re.S).group(1)
+    function_names_text = re.search(
+        r'^\s*functionName\s*=(.*?)(?=^\})', peg_text, re.M | re.S).group(1)
+    peg_statements = set(re.findall(r'"([^"]+)"', statement_names_text))
+    peg_functions = set(re.findall(r'"([^"]+)"', function_names_text))
+else:
+    peg_statements = set()
+    peg_functions = set()
+statement_completions = completion_triggers('QSP-statements.sublime-completions')
+function_completions = completion_triggers('QSP-functions.sublime-completions')
+tips = tip_values()
+
+
+def syntax_has(variable, name):
+    pattern = data['base']['variables'][variable]
+    return re.search(r'(?i)(?<!\w)%s(?!\w)' % re.escape(name), pattern) is not None
+
+
+def declaration_has(name):
+    for rule in data['base']['contexts']['kw_declarations']:
+        if rule.get('scope') != 'keyword.declaration.variables.qsp':
+            continue
+        pattern = rule.get('match', '')
+        if re.search(r'(?i)(?<!\w)%s(?!\w)' % re.escape(name), pattern):
+            return True
+    return False
+
+
+integration_checks = [
+    ('target version header',
+     'Quest Soft Player 5.9.6+ Language' in data['qsps']['_txt']),
+    ('alias declaration syntax', declaration_has('alias')),
+    ('alias excluded from ordinary statements',
+     not syntax_has('kw_statements', 'alias')),
+    ('alias statement completion', 'alias' in statement_completions),
+    ('alias tip', 'alias' in tips),
+    ('insvar syntax', syntax_has('kw_statements', 'insvar')),
+    ('insvar statement completion', 'insvar' in statement_completions),
+    ('insvar tip', 'insvar' in tips),
+    ('arrkey syntax', syntax_has('functions_string', 'arrkey')),
+    ('arrkey function completion', 'arrkey' in function_completions),
+    ('arrkey tip', '$arrkey' in tips),
+    ('cmdclr statement completion', 'cmdclr' in statement_completions),
+    ('exec statement syntax', syntax_has('kw_statements', 'exec')),
+    ('exec statement completion', 'exec' in statement_completions),
+    ('exec dual-semantics tip',
+     'EXEC(' in tips.get('exec', '') and 'EXEC:' in tips.get('exec', '')),
+]
+if peg_available:
+    integration_checks.extend([
+        ('alias PEG statement', 'alias' in peg_statements),
+        ('insvar PEG statement', 'insvar' in peg_statements),
+        ('arrkey PEG function', 'arrkey' in peg_functions),
+        ('exec PEG statement', 'exec' in peg_statements),
+    ])
+integration_errs = [name for name, passed in integration_checks if not passed]
+print('builtin integration contract (S-13): %s%s'
+      % ('OK (%d checks)' % len(integration_checks) if not integration_errs
+         else 'FAIL: ' + ', '.join(integration_errs),
+         '' if peg_available else '; external PEG reference absent, skipped'))
+if integration_errs:
     ok = False
 
 # # # ------- Фаза 5, п.5.1: синхрон-контракт plain/braced ------- # # #

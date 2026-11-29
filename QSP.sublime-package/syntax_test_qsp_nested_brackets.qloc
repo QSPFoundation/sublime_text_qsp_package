@@ -1,0 +1,124 @@
+// SYNTAX TEST "Packages/QSP/qsp.qloc.sublime-syntax"
+! S-01: общий базовый стек скобок одинаково работает в qsps и qloc.
+
+set $x = (((1) +
+//       ^ punctuation.section.parens.begin.qsp
+//        ^ punctuation.section.parens.begin.qsp
+//         ^ punctuation.section.parens.begin.qsp
+//          ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//           ^ punctuation.section.parens.end.qsp
+//             ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+    2) +
+//  ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.parens.end.qsp
+//     ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+    3)
+//  ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.parens.end.qsp
+set $n = 4
+//       ^ constant.numeric.qsp -meta.group.parens.multiline.qsp -invalid.illegal.qsp
+
+set $x = [[1],
+//       ^ punctuation.section.brackets.begin.qsp
+//        ^ punctuation.section.brackets.begin.qsp
+//         ^ meta.group.brackets.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//          ^ punctuation.section.brackets.end.qsp
+//           ^ punctuation.separator.comma.qsp -invalid.illegal.qsp
+    2]
+//  ^ meta.group.brackets.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.brackets.end.qsp
+set $n = 5
+//       ^ constant.numeric.qsp -meta.group.brackets.multiline.qsp -invalid.illegal.qsp
+
+! subex: nested multiline round frames
+msg "<<((1) +
+//     ^ punctuation.section.parens.begin.qsp
+//      ^ punctuation.section.parens.begin.qsp
+//       ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//        ^ punctuation.section.parens.end.qsp
+//          ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+    2)>>"
+//  ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.parens.end.qsp
+set $n = 8
+//       ^ constant.numeric.qsp -meta.group.parens.multiline.qsp -invalid.illegal.qsp
+
+! subex: nested multiline square frames
+msg "<<[1 + $args[0],
+//     ^ punctuation.section.brackets.begin.qsp
+//      ^ meta.group.brackets.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//        ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//               ^ punctuation.section.brackets.begin.qsp
+//                 ^ punctuation.section.brackets.end.qsp
+//                  ^ punctuation.separator.comma.qsp -invalid.illegal.qsp
+    2]>>"
+//  ^ meta.group.brackets.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.brackets.end.qsp
+set $n = 9
+//       ^ constant.numeric.qsp -meta.group.brackets.multiline.qsp -invalid.illegal.qsp
+
+set $r = 1)
+//        ^ invalid.illegal.qsp punctuation.section.parens.end.qsp -avs_paren_end
+set $r = 1]
+//        ^ invalid.illegal.qsp punctuation.section.brackets.end.qsp -avs_bracket_end
+
+dynamic {
+//      ^ punctuation.section.block.begin.qsp
+    set $x = ((1) +
+//           ^ punctuation.section.parens.begin.qsp
+//            ^ punctuation.section.parens.begin.qsp
+//             ^ meta.block.qsp meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//              ^ punctuation.section.parens.end.qsp
+//                ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+        2)
+//      ^ meta.block.qsp meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//       ^ punctuation.section.parens.end.qsp
+    set $y = (1 + 2)
+    ! comment }
+//  ^ comment.qsp
+//            ^ punctuation.section.block.end.qsp -invalid.illegal.qsp
+
+! S-05: multiline continuation and operand handling are shared with qsps.
+set $x = (
+    $a
+    or $b
+//  ^^ keyword.operator.word.qsp -invalid.illegal.qsp
+    and $c
+//  ^^^ keyword.operator.word.qsp -invalid.illegal.qsp
+    mod $d
+//  ^^^ keyword.operator.word.qsp -invalid.illegal.qsp
+)
+// <- punctuation.section.parens.end.qsp
+
+set $x = [
+    1
+    , 2
+//  ^ punctuation.separator.comma.qsp -invalid.illegal.qsp
+    + 3
+//  ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+    & $tail
+//  ^ keyword.operator.ampersand.qsp -invalid.illegal.qsp
+]
+// <- punctuation.section.brackets.end.qsp
+
+set $x = (
+    1 +
+    no
+//  ^^ keyword.operator.word.qsp -invalid.illegal.qsp
+    2
+)
+// <- punctuation.section.parens.end.qsp
+
+set $x = [1] + 2
+//           ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+set $y = [1] mod 2
+//           ^^^ keyword.operator.word.qsp -invalid.illegal.qsp
+set $z = 1 + я
+//         ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//           ^ meta.user-variables.qsp variable.other.qsp -invalid.illegal.qsp
+set $u = я +
+//         ^ invalid.illegal.qsp avs_wrong_one_sign_with_out_right
+set $bad = 1 +
+//           ^ invalid.illegal.qsp avs_wrong_one_sign_with_out_right
+set $after = 12
+//           ^ constant.numeric.qsp -invalid.illegal.qsp

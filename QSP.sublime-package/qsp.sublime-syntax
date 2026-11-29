@@ -2,7 +2,7 @@
 ---
 # http://www.sublimetext.com/docs/3/syntax.html
 #
-# Quest Soft Player 5.8.0 Language:
+# Quest Soft Player 5.9.6+ Language:
 # https://qsp.org/
 #
 # Формат qsps: ВЕСЬ файл как проект (текст2гейм/qsp-txt).
@@ -23,6 +23,12 @@ file_extensions: # расширения файлов (группа qsps)
   - text-qsp
 first_line_match: ^(?i:qsp-game)([ \t]+.*)?$
 
+variables:
+  # Открыватели, которые способны оставить застрявший кадр к границе локации.
+  # Используются только нулевым lookahead в корне qsps; обычные правила и scopes
+  # остаются в общей базе. `<<` сюда не входит: он всегда внутри строки.
+  location_opener: '(?:{{arm_anchor}}{{kw_act}}|{{arm_anchor}}{{kw_if}}|{{arm_anchor}}{{kw_loop}}|{{arm_anchor}}{{kw_else}}|{{arm_anchor}}{{kw_elseif}}|[\{\(\[])'
+
 contexts:
   main: # обязательный контекст main, с него стартует распознавание синтаксиса
     # Подсветка заголовка файла, только если он идёт первой строкой.
@@ -39,26 +45,53 @@ contexts:
 
   location_def:
     # Маркер `#` — строго колонка 0, как и `--` ниже (границы локаций не привязаны
-    # к отступу). Номера capture: бывшие 2/3 → 1/2 (группа отступа удалена).
-    - match: ^(#)\s?(.+)$
+    # к отступу). S-10: после `#` любые пробелы/табы, capture 2 — непустое имя
+    # без хвостового whitespace. [^\S\r\n]* сохраняет B2 (\f/\v), но не ест CR/LF.
+    - match: '^(#)[ \t]*(\S(?:[^\r\n]*?\S)?)[^\S\r\n]*\r?$'
       captures:
         1: keyword.declaration.location.qsp
         2: entity.name.location.qsp meta.start_location.qsp
+      push: location_root
+
+  # Обычный корень локации. Пока top-level контейнеры закрыты, `--` — штатный конец
+  # локации. При первом открывателе под корнем появляется recovery-root + wrapper.
+  location_root:
+    - meta_scope: meta.location.qsp
+    - match: '^(--)(.*?)$'
+      pop: true
+      captures:
+        1: punctuation.definition.keyword markup.bold.qsp keyword.control meta.end_location.qsp
+        2: markup.heading # TODO: насколько верно такое определение от заголовков разделов, так как по сути это комментарий
+    - match: '(?={{location_opener}})'
       push:
-        - meta_scope: meta.location.qsp
-        # По grammar (endOfLoc = `"--" … newline`) `--` стоит в начале строки и НЕ
-        # привязано к отступу строки `#` (capture-номера 1/2 сохранены).
-        - match: ^(--)(.*?)$
-          pop: true
-          captures:
-            1: punctuation.definition.keyword markup.bold.qsp keyword.control meta.end_location.qsp
-            2: markup.heading # TODO: насколько верно такое определение от заголовков разделов, так как по сути это комментарий
-        - include: location_body
-        # Одиночная `}` вне открытого `{` — ошибка (верхний уровень). Внутри {…} `}`
-        # штатно закрывает блок (figure_brace), поэтому правило живёт на уровне ЛОКАЦИИ,
-        # а не в location_body: иначе попало бы в braced-двойник и перебило закрытие блока.
-        - match: '\}'
-          scope: invalid.illegal.qsp avs_wrong_closed_brace
+        - location_recovery_root
+        - location_body_opener
+    - include: location_body
+    # Одиночная `}` вне открытого `{` — ошибка (верхний уровень). Внутри {…} `}`
+    # штатно закрывает блок (figure_brace), поэтому правило живёт на уровне ЛОКАЦИИ,
+    # а не в location_body: иначе попало бы в braced-двойник и перебило закрытие блока.
+    - match: '\}'
+      scope: invalid.illegal.qsp avs_wrong_closed_brace
+
+  # Временный top-level слой: сам не потребляет открыватель, а отдаёт его location_body.
+  # После череды закрытых контейнеров pop: 2 снимает wrapper + recovery-root. Если
+  # контейнеры остались незакрытыми и встретился `--`, wrapper pop: 1 оставляет
+  # recovery-root, который один раз маркирует границу invalid и возвращает gametext.
+  location_body_opener:
+    - match: '^(?=--)'
+      pop: true
+    - match: '(?!{{location_opener}})'
+      pop: 2
+    - include: location_body
+
+  # Точка восстановления только для qsps. Под ней всегда лежит ровно один
+  # location_root, поэтому pop: 2 гарантированно возвращает gametext.
+  location_recovery_root:
+    - match: '^(--)(.*?)$'
+      pop: 2
+      captures:
+        1: invalid.illegal.qsp punctuation.definition.keyword markup.bold.qsp keyword.control meta.end_location.qsp
+        2: markup.heading
 
   # Заголовок файла — только с нулевой колонки первой строки. `\A` ≡ `(?<![\s\S])` ≡ `^`
   # в построчной модели Sublime (Oniguruma), `\A` чище выражает намерение.

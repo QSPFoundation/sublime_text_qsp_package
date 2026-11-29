@@ -59,6 +59,7 @@ def scan_vars(view: sublime.View) -> Tuple[List[sublime.Region], List[sublime.Re
 		end_line = view.line(r).end()
 		end_region = end_line
 		start_find = start_region
+		# Region.end исключающий: begin() разделителя не включает сам разделитель.
 		while start_find < end_line:
 			found = _find_overlap_main(start_find)
 			if found is None:
@@ -67,19 +68,19 @@ def scan_vars(view: sublime.View) -> Tuple[List[sublime.Region], List[sublime.Re
 			sprtr_type, sprtr_region = found
 			if sprtr_type == 'assign':
 				if _safe_f('keyword.operator.one-sign.qsp', sprtr_region, end_line):
-					end_region = sprtr_region.begin() - 1
+					end_region = sprtr_region.begin()
 					break
 				else:
 					start_find = sprtr_region.end()
 			elif sprtr_type == 'while':
 				if _safe_f('keyword.control.qsp', sprtr_region, end_line):
-					end_region = sprtr_region.begin() - 1
+					end_region = sprtr_region.begin()
 					break
 				else:
 					start_find = sprtr_region.end()
 			elif sprtr_type == 'brace':
 				if _safe_f('avs_brace_end', sprtr_region, end_line):
-					end_region = sprtr_region.begin() - 1
+					end_region = sprtr_region.begin()
 					break
 				else:
 					start_find = sprtr_region.end()

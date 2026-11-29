@@ -1,0 +1,3 @@
+# Syntax fixtures intentionally retain trailing whitespace to test scope boundaries.
+QSP.sublime-package/syntax_test_qsp.qsps whitespace=-blank-at-eol,blank-at-eof,space-before-tab
+QSP.sublime-package/syntax_test_qsp.qloc whitespace=-blank-at-eol,blank-at-eof,space-before-tab

@@ -1,0 +1,141 @@
+// SYNTAX TEST "Packages/QSP/qsp.sublime-syntax"
+! S-06: << ... >> follows multilineExpression grammar.
+
+# subex__unary_minus
+msg "<<-1>>"
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+//    ^ punctuation.section.interpolation.begin.qsp
+//     ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//      ^ constant.numeric.qsp -invalid.illegal.qsp
+//       ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+msg "<<(-1)>>"
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+//    ^ punctuation.section.interpolation.begin.qsp
+//     ^ punctuation.section.parens.begin.qsp
+//      ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//       ^ constant.numeric.qsp -invalid.illegal.qsp
+//        ^ punctuation.section.parens.end.qsp
+//         ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+--
+
+# subex__bare_newlines_and_unary_minus
+msg "<<
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+-
+// <- keyword.operator.one-sign.qsp -invalid.illegal.qsp
+1
+// <- constant.numeric.qsp -invalid.illegal.qsp
+>>"
+// <- punctuation.section.interpolation.end.qsp avs_end_subexpression
+--
+
+# subex__operator_at_end_of_line
+msg "<<1 +
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+//     ^ constant.numeric.qsp -invalid.illegal.qsp
+//       ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+2
+// <- constant.numeric.qsp -invalid.illegal.qsp
+>>"
+// <- punctuation.section.interpolation.end.qsp avs_end_subexpression
+--
+
+# subex__leading_word_operators
+msg "<<1
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+//     ^ constant.numeric.qsp -invalid.illegal.qsp
+    or 2
+//  ^^ keyword.operator.word.qsp -invalid.illegal.qsp
+//     ^ constant.numeric.qsp -invalid.illegal.qsp
+    and 3
+//  ^^^ keyword.operator.word.qsp -invalid.illegal.qsp
+//      ^ constant.numeric.qsp -invalid.illegal.qsp
+    mod 4
+//  ^^^ keyword.operator.word.qsp -invalid.illegal.qsp
+//      ^ constant.numeric.qsp -invalid.illegal.qsp
+>>"
+// <- punctuation.section.interpolation.end.qsp avs_end_subexpression
+--
+
+# subex__unicode_and_nested_brackets
+msg "<<я + 2>>"
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+//     ^ meta.user-variables.qsp variable.other.qsp -invalid.illegal.qsp
+//       ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//         ^ constant.numeric.qsp -invalid.illegal.qsp
+//          ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+msg "<<1 + я>>"
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+//     ^ constant.numeric.qsp -invalid.illegal.qsp
+//       ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//         ^ meta.user-variables.qsp variable.other.qsp -invalid.illegal.qsp
+//          ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+msg "<<[я, (2 + 3)]>>"
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+//     ^ punctuation.section.brackets.begin.qsp
+//      ^ meta.user-variables.qsp variable.other.qsp -invalid.illegal.qsp
+//       ^ punctuation.separator.comma.qsp -invalid.illegal.qsp
+//         ^ punctuation.section.parens.begin.qsp
+//          ^ constant.numeric.qsp -invalid.illegal.qsp
+//            ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//              ^ constant.numeric.qsp -invalid.illegal.qsp
+//               ^ punctuation.section.parens.end.qsp
+//                ^ punctuation.section.brackets.end.qsp
+//                 ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+--
+
+# subex__literal_gt_and_nested_string
+msg "<<1 > 0>>"
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+//     ^ constant.numeric.qsp -invalid.illegal.qsp
+//       ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//         ^ constant.numeric.qsp -invalid.illegal.qsp
+//          ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+msg "<<456 >>"
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+//     ^^^ constant.numeric.qsp -invalid.illegal.qsp
+//          ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+msg "<<$str('я')>>"
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+//          ^ string.quoted.single.qsp -invalid.illegal.qsp
+//            ^ string.quoted.single.qsp -invalid.illegal.qsp
+//              ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+msg "<<$str('я') + 2>>"
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+//          ^ string.quoted.single.qsp -invalid.illegal.qsp
+//            ^ string.quoted.single.qsp -invalid.illegal.qsp
+//               ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//                 ^ constant.numeric.qsp -invalid.illegal.qsp
+//                  ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+--
+
+# subex__code_block_preserved
+msg "<<$dyneval{
+//   ^ punctuation.section.interpolation.begin.qsp avs_begin_subexpression
+//             ^ punctuation.section.block.begin.qsp avs_brace_begin
+    *pl 'x'
+//      ^ meta.block.qsp string.quoted.single.qsp -invalid.illegal.qsp
+} + 1>>"
+// <- punctuation.section.block.end.qsp avs_brace_end
+//^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//  ^ constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+--
+
+# subex__genuine_errors_remain_invalid
+msg "<<1 +>>"
+//     ^ constant.numeric.qsp -invalid.illegal.qsp
+//       ^ invalid.illegal.qsp avs_wrong_one_sign_with_out_right
+//        ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+msg "<<->>"
+//     ^ invalid.illegal.qsp avs_wrong_one_sign_with_out_left
+//      ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+msg "<<1 mod>>"
+//     ^ constant.numeric.qsp -invalid.illegal.qsp
+//       ^^^ invalid.illegal.qsp avs_wrong_word_with_out_right
+//          ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+msg "<<1 > >>"
+//     ^ constant.numeric.qsp -invalid.illegal.qsp
+//       ^ invalid.illegal.qsp avs_wrong_one_sign_with_out_right
+//          ^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+--

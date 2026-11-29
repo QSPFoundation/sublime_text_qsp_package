@@ -1,0 +1,101 @@
+// SYNTAX TEST "Packages/QSP/qsp.sublime-syntax"
+! S-07: literal space + underscore + newline preserves the lexical parent.
+! Assertion lines must not sit between a continuation marker and its target line.
+
+# continuation__plain
+set $x = 1 + _
+2
+// <- constant.numeric.qsp -invalid.illegal.qsp
+set $x = 1 _
++ 2
+// <- keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//^ constant.numeric.qsp -invalid.illegal.qsp
+set $x = 1 _
+  + 2
+//^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//  ^ constant.numeric.qsp -invalid.illegal.qsp
+set $x = 1 _
+and 2
+// <- keyword.operator.word.qsp -invalid.illegal.qsp
+//  ^ constant.numeric.qsp -invalid.illegal.qsp
+set $x = 1 + _
+no $x
+// <- keyword.operator.word.qsp -invalid.illegal.qsp
+// ^^ meta.user-variables.qsp variable.other.qsp -invalid.illegal.qsp
+
+! chained continuations replace the pending frame
+set $x = 1 + _
+  _
+2
+// <- constant.numeric.qsp -invalid.illegal.qsp
+
+! a completed continued line does not leak state into the next statement
+set $x = 1 + _
+2
+// <- constant.numeric.qsp -invalid.illegal.qsp
+and 3
+// <- invalid.illegal.qsp avs_wrong_word_with_out_left
+
+! continuation__brackets
+set $x = (1 + _
+  2)
+//^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+// ^ punctuation.section.parens.end.qsp -invalid.illegal.qsp
+set $x = [1 _
+, 2]
+// <- punctuation.separator.comma.qsp -invalid.illegal.qsp
+//^ constant.numeric.qsp -invalid.illegal.qsp
+// ^ punctuation.section.brackets.end.qsp -invalid.illegal.qsp
+
+! continuation__braced
+dynamic {
+//      ^ punctuation.section.block.begin.qsp avs_brace_begin
+  set $x = 1 + _
+  2
+//^ meta.block.qsp constant.numeric.qsp -invalid.illegal.qsp
+}
+// <- punctuation.section.block.end.qsp avs_brace_end -invalid.illegal.qsp
+set $after = 1
+//           ^ constant.numeric.qsp -meta.block.qsp -invalid.illegal.qsp
+
+! continuation__header
+if $x = 1 + _
+  2:
+//^ constant.numeric.qsp -invalid.illegal.qsp
+  *pl 'ok'
+end
+// <- keyword.control.conditional.end.qsp
+
+! continuation__embedded
+msg "<<1 + _
+  2>>"
+//^ meta.interpolation.qsp source.qsp.embedded constant.numeric.qsp -invalid.illegal.qsp
+// ^^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+msg "<<1 + _
+>>"
+// <- punctuation.section.interpolation.end.qsp avs_end_subexpression
+msg "<<[1 _
+, 2]>>"
+// <- punctuation.separator.comma.qsp -invalid.illegal.qsp
+//^ constant.numeric.qsp -invalid.illegal.qsp
+// ^ punctuation.section.brackets.end.qsp -invalid.illegal.qsp
+//  ^^ punctuation.section.interpolation.end.qsp avs_end_subexpression
+
+! marker scopes remain compatible with existing consumers
+$s = "a" _
+//       ^ punctuation.separator.continuation.qsp avs_longstring
+
+! continuation__negative_controls
+set $tab = 1 +	_
+//             ^ meta.user-variables.qsp variable.other.qsp -punctuation.separator.continuation.qsp
+and 2
+// <- invalid.illegal.qsp avs_wrong_word_with_out_left
+set $s = "text _
+//             ^ string.quoted.double.qsp -punctuation.separator.continuation.qsp
++ 2"
+// <- string.quoted.double.qsp -keyword.operator.one-sign.qsp
+! text _
+//     ^ comment.qsp -punctuation.separator.continuation.qsp
+and 2
+// <- invalid.illegal.qsp avs_wrong_word_with_out_left
+--

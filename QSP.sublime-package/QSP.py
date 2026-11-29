@@ -422,6 +422,21 @@ class QspAutocomplete(sublime_plugin.EventListener):
 	def on_activated(self, view:sublime.View) -> None:
 		self._tune_gametext_autocomplete(view)
 
+	def on_modified(self, view:sublime.View) -> None:
+		# Безымянный view могут перевести на QSP уже после on_load. Настройка
+		# селектора должна применяться и при первом редактировании.
+		self._tune_gametext_autocomplete(view)
+
+	def on_post_window_command(self, window:sublime.Window, command_name:str, args:CommandArgs) -> None:
+		if command_name in ('set_syntax', 'set_file_type', 'assign_syntax'):
+			view = window.active_view()
+			if view is not None:
+				self._tune_gametext_autocomplete(view)
+
+	def on_post_text_command(self, view:sublime.View, command_name:str, args:CommandArgs) -> None:
+		if command_name in ('set_syntax', 'set_file_type', 'assign_syntax'):
+			self._tune_gametext_autocomplete(view)
+
 	def _tune_gametext_autocomplete(self, view:sublime.View) -> None:
 		# Дефолтный auto_complete_selector исключает comment-скоупы: расширяем его
 		# и триггерим меню на '#' (не словесный символ) — только для QSP-вью.
@@ -445,6 +460,7 @@ class QspAutocomplete(sublime_plugin.EventListener):
 		) -> Optional[Tuple[List[sublime.CompletionItem], sublime.AutoCompleteFlags]]:
 		""" Append completions in editor."""
 		if locations[0]-1 < 0: return None
+		self._tune_gametext_autocomplete(view)
 		if QspWorkspace.view_syntax_is_wrong(view):	return None
 		if view.match_selector(locations[0]-1, 'meta.gametext.qsp'):
 			return self._gametext_completions(view, locations[0])

@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -70,6 +71,9 @@ class _FakeView:
 
 
 class FakeSublime:
+    IGNORECASE = 1
+    LITERAL = 2
+
     class Window:
         pass
 
@@ -80,6 +84,18 @@ class FakeSublime:
         def __init__(self, a: int, b: int) -> None:
             self.a = a
             self.b = b
+
+        def begin(self) -> int:
+            return self.a
+
+        def end(self) -> int:
+            return self.b
+
+        def __eq__(self, other: object) -> bool:
+            return isinstance(other, FakeSublime.Region) and (self.a, self.b) == (other.a, other.b)
+
+        def __repr__(self) -> str:
+            return f'Region({self.a}, {self.b})'
 
     def __init__(self, cache_dir: str) -> None:
         self._cache_dir = cache_dir
@@ -110,6 +126,42 @@ class FakeSublime:
         return w
 
 
+class _FakeScopedView:
+    def __init__(self, text: str) -> None:
+        self._text = text
+        self._scopes: Dict[int, set[str]] = {}
+
+    def add_scope(self, point: int, selector: str) -> None:
+        self._scopes.setdefault(point, set()).add(selector)
+
+    def size(self) -> int:
+        return len(self._text)
+
+    def line(self, region: Any) -> Any:
+        point = region.begin() if hasattr(region, 'begin') else region
+        start = self._text.rfind('\n', 0, point) + 1
+        end = self._text.find('\n', point)
+        return FakeSublime.Region(start, len(self._text) if end < 0 else end)
+
+    def find(self, pattern: str, start: int, flags: int = 0) -> Any:
+        source = re.escape(pattern) if flags & FakeSublime.LITERAL else pattern
+        match = re.compile(source, re.IGNORECASE if flags & FakeSublime.IGNORECASE else 0).search(self._text, start)
+        if match is None:
+            return FakeSublime.Region(-1, -1)
+        return FakeSublime.Region(match.start(), match.end())
+
+    def find_all(self, pattern: str, flags: int = 0) -> List[Any]:
+        source = re.escape(pattern) if flags & FakeSublime.LITERAL else pattern
+        regex = re.compile(source, re.IGNORECASE if flags & FakeSublime.IGNORECASE else 0)
+        return [FakeSublime.Region(match.start(), match.end()) for match in regex.finditer(self._text)]
+
+    def match_selector(self, point: int, selector: str) -> bool:
+        return selector in self._scopes.get(point, set())
+
+    def substr(self, region: Any) -> str:
+        return self._text[region.begin():region.end()]
+
+
 _fake = None
 
 
@@ -129,6 +181,8 @@ try:
     _install_fake(tempfile.mkdtemp(prefix='qsp-core-tests-sublime-cache-'))
     from qSpy.converter.converters import QspsToQspBuiltinConv, QspsToQspOuterConv
     from qSpy.converter.qsps_file import QspsFile
+    from qSpy.preprocessor import QspsPP
+    from qSpy.vars_scanner import scan_vars
     from qSpy.workspace import QspWorkspace, cache_file_path, WS_VERSION, ORPHAN_MAX_AGE_DAYS, PRUNE_INTERVAL_DAYS
     from qSpy.builder import BuildQSP
     from qSpy import const, function as qsp, plugtypes as ts
@@ -149,6 +203,17 @@ def _write_qsps(path: Path, locations: List[str]) -> None:
         lines.append('*pl \'test\'\n')
         lines.append(f'-- {loc}\n')
     path.write_text(''.join(lines), encoding='utf-8')
+
+
+def _quoted_boundary_lines() -> List[str]:
+    return [
+        '# loc"name\n',
+        'body1\n',
+        '-- loc"name ---\n',
+        "# loc'name\n",
+        'body2\n',
+        "-- loc'name ---\n",
+    ]
 
 
 def _make_scheme(tmp: Path, modules: List[Dict[str, Any]]) -> ts.ProjectScheme:
@@ -245,6 +310,81 @@ class ConverterBuiltinTests(unittest.TestCase):
         raw = out.read_bytes()
         self.assertIn('\r\n'.encode('utf-16le'), raw)
         self.assertTrue(raw.startswith('QSPGAME'.encode('utf-16le')))
+
+    def test_unmatched_quotes_in_location_boundaries_stay_literal(self) -> None:
+        lines = _quoted_boundary_lines()
+        qsps = QspsFile(lines)
+        log = io.StringIO()
+        with contextlib.redirect_stdout(log):
+            qsps.split_to_locations()
+        self.assertEqual([location.name() for location in qsps.get_locations()],
+                         ['loc"name', "loc'name"])
+        self.assertEqual([location.run_on_visit() for location in qsps.get_locations()],
+                         [['body1\n'], ['body2\n']])
+        self.assertEqual(log.getvalue(), '')
+
+
+class VariableScannerTests(unittest.TestCase):
+    def test_loop_local_i_without_assignment_spaces_is_local(self) -> None:
+        text = "loop local i=0 while i<arrsize('$log') step i+=1: *pl $log[i]"
+        view = _FakeScopedView(text)
+        view.add_scope(text.index('local'), 'keyword.declaration.variables.qsp')
+        view.add_scope(text.index('='), 'keyword.operator.one-sign.qsp')
+        view.add_scope(text.index('while'), 'keyword.control.qsp')
+        for match in re.finditer(r'\bi\b', text):
+            view.add_scope(match.start(), 'meta.user-variables.qsp')
+        view.add_scope(text.rindex('$log'), 'meta.user-variables.qsp')
+
+        local_vars, global_vars = scan_vars(view)
+
+        self.assertEqual([view.substr(region) for region in local_vars], ['i', 'i', 'i', 'i'])
+        self.assertEqual([view.substr(region) for region in global_vars], ['$log'])
+
+    def test_loop_local_without_assignment_stops_at_while(self) -> None:
+        text = 'loop local i while i<1 step i+=1: *pl i'
+        view = _FakeScopedView(text)
+        view.add_scope(text.index('local'), 'keyword.declaration.variables.qsp')
+        view.add_scope(text.index('while'), 'keyword.control.qsp')
+        for match in re.finditer(r'\bi\b', text):
+            view.add_scope(match.start(), 'meta.user-variables.qsp')
+
+        local_vars, global_vars = scan_vars(view)
+
+        self.assertEqual([view.substr(region) for region in local_vars], ['i', 'i', 'i', 'i'])
+        self.assertEqual(global_vars, [])
+
+    def test_local_variable_adjacent_to_brace_end_is_local(self) -> None:
+        text = 'dynamic {local i}'
+        view = _FakeScopedView(text)
+        view.add_scope(text.index('local'), 'keyword.declaration.variables.qsp')
+        view.add_scope(text.rindex('i'), 'meta.user-variables.qsp')
+        view.add_scope(text.index('}'), 'avs_brace_end')
+
+        local_vars, global_vars = scan_vars(view)
+
+        self.assertEqual([view.substr(region) for region in local_vars], ['i'])
+        self.assertEqual(global_vars, [])
+
+    def test_malformed_local_does_not_create_a_local_region(self) -> None:
+        text = 'local a = '
+        view = _FakeScopedView(text)
+        view.add_scope(text.index('local'), 'invalid.illegal.qsp')
+        view.add_scope(text.index('a'), 'meta.user-variables.qsp')
+
+        local_vars, _ = scan_vars(view)
+
+        self.assertEqual(local_vars, [])
+
+
+class PreprocessorBoundaryTests(unittest.TestCase):
+    def test_unmatched_quotes_in_location_boundaries_are_preserved(self) -> None:
+        lines = _quoted_boundary_lines()
+        preprocessor = QspsPP('On')
+
+        output = preprocessor.pp_this_lines(lines)
+
+        self.assertFalse(preprocessor.errored())
+        self.assertEqual(output, lines)
 
 
 # ---------------------------------------------------------------------------

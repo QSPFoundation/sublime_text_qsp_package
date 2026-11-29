@@ -1,6 +1,6 @@
 // SYNTAX TEST "Packages/QSP/qsp.sublime-syntax"
 
-Данный файл является тестовым файлом для проверки синтаксиса QSP 5.8.0. в текстовом редакторе Sublime Text 3
+Данный файл является тестовым файлом для проверки синтаксиса QSP 5.9.6+. в текстовом редакторе Sublime Text 3
 // ^^^^^^^^^^^ comment.block meta.gametext.qsp
 Весь текст между локациями подсвечивается как комментарии, так как он не включается в итоговый файл игры.
 
@@ -8,17 +8,33 @@
 
 Данное место можно использовать для встраивания команд препроцессора.
 !@pp:preprocessor command
+// <- meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+  !@pp:space-indented between locations
+//^ meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+		!@pp:tab-indented between locations
+//^ meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
 
 ! P4.1 (2026-10-29): `...` в qspdocs — ЛИТЕРАЛЬНОЕ многоточие (было «три любых символа»).
 ! Ассерты ниже живут в meta.gametext (между локациями), где qspdocs инклюднут до catch-all.
+! S-11: префикс ссылки необязателен; `...` остаётся буквальным многоточием.
 !@ #1 ... #2 - ссылка на две локации
-// ^^^^^^^^^ meta.gametext.qsp comment.block entity.other.attribute-name.documentation.qsp
+// ^ comment.block meta.gametext.qsp entity.other.attribute-name.documentation.qsp
 !@ #1...#2 - без пробелов вокруг многоточия тоже docs
-// ^^^^^^^ meta.gametext.qsp comment.block entity.other.attribute-name.documentation.qsp
+// ^ comment.block meta.gametext.qsp entity.other.attribute-name.documentation.qsp
 !@ #1 XXX #2 - уже НЕ docs-строка: вместо `...` подставлены три буквы
-// ^^^^^^^^^ meta.gametext.qsp comment.block -entity.other.attribute-name.documentation.qsp
+// ^ comment.block meta.gametext.qsp -entity.other.attribute-name.documentation.qsp
 !@ #1 - односсылочная форма
-// ^^ meta.gametext.qsp comment.block entity.other.attribute-name.documentation.qsp
+// ^ comment.block meta.gametext.qsp entity.other.attribute-name.documentation.qsp
+!@ $12 - строковая переменная
+// ^ comment.block meta.gametext.qsp entity.other.attribute-name.documentation.qsp
+!@ %12 - числовая переменная
+// ^ comment.block meta.gametext.qsp entity.other.attribute-name.documentation.qsp
+!@ 12 - ссылка без префикса
+// ^ comment.block meta.gametext.qsp entity.other.attribute-name.documentation.qsp
+!@ 1 ... 3 - диапазон без префиксов
+// ^ comment.block meta.gametext.qsp entity.other.attribute-name.documentation.qsp
+!@ 12 XXX 3 - не docs-строка
+// ^ comment.block meta.gametext.qsp -entity.other.attribute-name.documentation.qsp
 Имена локаций записываются после символа решётки #, который должен стоять в начале строки,
 при этом после решётки # не обязательно ставить пробел, но для читаемости кода рекомендую ставить
 
@@ -36,8 +52,10 @@
 456 + & 456+999 & "то же самое во вложенном <<456 +(456+)>> kkkkkkk"
 456 > & 456 >= & 456 <= &
 * 345 +
-! не поддерживаются подсветкой, но поддерживаются QSP 5.7.0 => и =<
+! S-11: QSP 5.7.0 two-sign operators are single scoped tokens.
 345 => 234 & 345 =< 234
+//  ^^ keyword.operator.two-signs.qsp -keyword.operator.one-sign.qsp
+//               ^^ keyword.operator.two-signs.qsp -keyword.operator.one-sign.qsp
 456+ & (234 + 234 + 345 + )+
 " " ! " " !  & 234 * 
 ! операция без левого операнда
@@ -59,7 +77,7 @@ $func('234
 ! неправильная переменная
 123_build = 456 & "во вложенном <<123bui666ld777ff+456+>>"
 $massive[, 456, 789]="dj вложенном <<$massive[,456,567]>>"
-! ошибка во вложенном выражении - разрыв
+! голый перенос внутри << ... >> разрешён grammar mws
 "строка <<456
 >>"
 ! разрыв строки во вложенном выражении
@@ -168,6 +186,261 @@ msg "снова вне блока"
 	end
 	! финальный комментарий перед закрывающей}
 -- скобки и комментарии ------------------------------
+
+# func parentheses
+! S-11: func(...) keeps its opening parenthesis in the bracket stack.
+func('location')
+//  ^ punctuation.section.parens.begin.qsp avs_paren_begin
+//   ^ string.quoted.double.qsp callable_locs.qsp
+//             ^ punctuation.section.parens.end.qsp avs_paren_end -invalid.illegal.qsp
+set x=func('loc',$a,'b')
+//        ^ punctuation.section.parens.begin.qsp avs_paren_begin
+//         ^ string.quoted.double.qsp callable_locs.qsp
+//                     ^ punctuation.section.parens.end.qsp avs_paren_end -invalid.illegal.qsp
+dynamic {*pl func('loc',$a)}
+//               ^ punctuation.section.parens.begin.qsp avs_paren_begin
+//                ^ string.quoted.double.qsp callable_locs.qsp
+//                        ^ punctuation.section.parens.end.qsp avs_paren_end -invalid.illegal.qsp
+//                         ^ punctuation.section.block.end.qsp avs_brace_end -invalid.illegal.qsp
+-- func parentheses ----------------------------------------------
+
+# location calls and labels
+! S-11: keyword boundaries, doubled quotes, and callable/label scopes.
+mygoto 'location'
+// <- -keyword.statement.qsp -avs_statements
+//^^^^ -keyword.statement.qsp -avs_statements -callable_locs.qsp
+//     ^ string.quoted.single.qsp -callable_locs.qsp
+goto 'it''s'
+// <- keyword.statement.qsp avs_statements
+//   ^^^^^^^ string.quoted.double.qsp callable_locs.qsp
+goto "it""s"
+// <- keyword.statement.qsp avs_statements
+//   ^^^^^^^ string.quoted.double.qsp callable_locs.qsp
+jump 'it''s'
+// <- keyword.statement.qsp avs_statements
+//   ^^^^^^^ string.quoted.double.qsp label_to_jump.qsp
+jump "it""s"
+// <- keyword.statement.qsp avs_statements
+//   ^^^^^^^ string.quoted.double.qsp label_to_jump.qsp
+func('it''s')
+//  ^ punctuation.section.parens.begin.qsp avs_paren_begin
+//   ^^^^^^^ string.quoted.double.qsp callable_locs.qsp
+//          ^ punctuation.section.parens.end.qsp avs_paren_end -invalid.illegal.qsp
+-- location calls and labels ---------------------------------
+
+# S-12 missing-argument policy
+! Bare required calls are invalid; keyword matching is case-insensitive.
+GOTO
+// <- invalid.illegal.qsp
+GT
+// <- invalid.illegal.qsp
+XGOTO
+// <- invalid.illegal.qsp
+XGT ! comment boundary
+// <- invalid.illegal.qsp
+GOSUB
+// <- invalid.illegal.qsp
+GS & gosub
+// <- invalid.illegal.qsp
+//   ^^^^^ invalid.illegal.qsp
+JUMP
+// <- invalid.illegal.qsp
+GoTo 'loc'
+// <- keyword.statement.qsp avs_statements
+//   ^^^^^ string.quoted.double.qsp callable_locs.qsp
+JuMp 'label'
+// <- keyword.statement.qsp avs_statements
+//   ^^^^^^^ string.quoted.double.qsp label_to_jump.qsp
+dynamic {
+  GOTO
+//^^^^ invalid.illegal.qsp
+  JUMP}
+//^^^^ invalid.illegal.qsp
+//    ^ punctuation.section.block.end.qsp avs_brace_end -invalid.illegal.qsp
+
+! Legal no-argument statements are not syntax errors.
+FREELIB
+// <- -invalid.illegal.qsp
+EXIT
+// <- -invalid.illegal.qsp
+KILLALL
+// <- -invalid.illegal.qsp
+CLA
+// <- -invalid.illegal.qsp
+CLS
+// <- -invalid.illegal.qsp
+CMDCLEAR
+// <- -invalid.illegal.qsp
+CMDCLR
+// <- -invalid.illegal.qsp
+REFINT
+// <- -invalid.illegal.qsp
+UNSELECT
+// <- -invalid.illegal.qsp
+UNSEL
+// <- -invalid.illegal.qsp
+CLR
+// <- -invalid.illegal.qsp
+CLEAR
+// <- -invalid.illegal.qsp
+*CLR
+// <- -invalid.illegal.qsp
+*CLEAR
+// <- -invalid.illegal.qsp
+
+! Legal no-argument functions are not syntax errors.
+COUNTOBJ
+// <- -invalid.illegal.qsp
+MSECSCOUNT
+// <- -invalid.illegal.qsp
+RND
+// <- -invalid.illegal.qsp
+CURLOC
+// <- -invalid.illegal.qsp
+QSPVER
+// <- -invalid.illegal.qsp
+SELOBJ
+// <- -invalid.illegal.qsp
+SELACT
+// <- -invalid.illegal.qsp
+CURACTS
+// <- -invalid.illegal.qsp
+CUROBJS
+// <- -invalid.illegal.qsp
+USER_TEXT
+// <- -invalid.illegal.qsp
+USRTXT
+// <- -invalid.illegal.qsp
+MAINTXT
+// <- -invalid.illegal.qsp
+STATTXT
+// <- -invalid.illegal.qsp
+
+! Optional statement arguments may be omitted.
+CLOSE
+// <- -invalid.illegal.qsp
+OPENGAME
+// <- -invalid.illegal.qsp
+SAVEGAME
+// <- -invalid.illegal.qsp
+KILLOBJ
+// <- -invalid.illegal.qsp
+RESETOBJ
+// <- -invalid.illegal.qsp
+KILLVAR
+// <- -invalid.illegal.qsp
+VIEW
+// <- -invalid.illegal.qsp
+PL
+// <- -invalid.illegal.qsp
+P
+// <- -invalid.illegal.qsp
+NL
+// <- -invalid.illegal.qsp
+*PL
+// <- -invalid.illegal.qsp
+*P
+// <- -invalid.illegal.qsp
+*NL
+// <- -invalid.illegal.qsp
+
+! Empty parentheses and broader builtin arity remain analyzer-owned.
+GOTO()
+// <- -invalid.illegal.qsp
+JUMP()
+// <- -invalid.illegal.qsp
+MSG()
+// <- -invalid.illegal.qsp
+INCLIB
+// <- -invalid.illegal.qsp
+OPENQST
+// <- -invalid.illegal.qsp
+DELACT
+// <- -invalid.illegal.qsp
+MSG
+// <- -invalid.illegal.qsp
+DESC
+// <- -invalid.illegal.qsp
+MAX
+// <- -invalid.illegal.qsp
+ARRITEM
+// <- -invalid.illegal.qsp
+
+! At body level `&` is a legal leading/trailing statement separator.
+& *pl "leading"
+// <- keyword.operator.ampersand.qsp -invalid.illegal.qsp
+*pl "x" &
+//      ^ keyword.operator.ampersand.qsp -invalid.illegal.qsp
+-- S-12 missing-argument policy -----------------------------
+
+# S-13 QSP 5.9.6 builtin integration
+! ALIAS is a declaration; INSVAR is a statement; ARRKEY remains a function.
+alias $localArray = $globalArray
+// <- keyword.declaration.variables.qsp -keyword.statement.qsp -avs_statements -invalid.illegal.qsp
+insvar $array, 'x', 0
+// <- keyword.statement.qsp avs_statements -invalid.illegal.qsp
+$key = $arrkey($array, 0)
+//     ^ support.function.qsp punctuation.definition.function.qsp avs_function
+//      ^^^^^^ support.function.qsp avs_function
+ARRKEY()
+// <- support.function.qsp avs_function -invalid.illegal.qsp
+
+! EXEC has two roles: the player operator and the hyperlink-action prefix.
+exec('notepad.exe')
+// <- support.function.other.qsp avs_statements -keyword.statement.qsp -invalid.illegal.qsp
+'<a href="exec: exec(''js: alert("Hello, world!")''))">текст</a>'
+//          ^^^^^ string.quoted.single.qsp -keyword.statement.qsp -avs_statements
+//                ^^^^ string.quoted.single.qsp -support.function.other.qsp -avs_statements
+-- S-13 QSP 5.9.6 builtin integration ----------------------
+
+# S-14 plugin and UI scope consumers
+! The no-space loop declaration must keep every i in the user-variable scope.
+loop local i=0 while i<arrsize('$log') step i+=1: *pl $log[i]
+// <- keyword.control.cycle.begin.qsp -invalid.illegal.qsp
+//   ^^^^^ keyword.declaration.variables.qsp
+//         ^ meta.user-variables.qsp variable.other.qsp
+//             ^^^^^ keyword.control.qsp
+//                   ^ meta.user-variables.qsp variable.other.qsp
+//                              ^^^^ string.quoted.single.qsp -meta.user-variables.qsp
+//                                     ^^^^ keyword.control.qsp
+//                                          ^ meta.user-variables.qsp variable.other.qsp
+//                                           ^^ keyword.operator.two-signs.qsp
+//                                                    ^^^^ meta.user-variables.qsp variable.other.qsp
+//                                                         ^ meta.user-variables.qsp variable.other.qsp
+
+! A malformed declaration is invalid and must not become a local-variable region.
+local a = 
+// <- invalid.illegal.qsp -keyword.declaration.variables.qsp
+//    ^ meta.user-variables.qsp variable.other.qsp
+
+! Cosmetic result markers remain code in a qsps location body.
+#result = -#result
+// <- variable.language.qsp punctuation.definition.variable.qsp avs_sysvar -constant.character.qsp -avs_locstart
+//        ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp -avs_locstart
+//         ^ variable.language.qsp punctuation.definition.variable.qsp avs_sysvar -avs_locstart
+-- S-14 plugin and UI scope consumers -----------------------
+
+! S-14 unmatched quotes in location boundaries
+# loc"name
+// <- keyword.declaration.location.qsp
+//^^^^^^^^ entity.name.location.qsp meta.start_location.qsp
+//   ^ -string.quoted.double.qsp -invalid.illegal.qsp
+body
+-- loc"name ---------------------------------
+// <- punctuation.definition.keyword markup.bold.qsp keyword.control meta.end_location.qsp -invalid.illegal.qsp
+// ^^^^^^^^ markup.heading -invalid.illegal.qsp
+//    ^ -string.quoted.double.qsp -invalid.illegal.qsp
+# loc'name
+// <- keyword.declaration.location.qsp
+//^^^^^^^^ entity.name.location.qsp meta.start_location.qsp
+//   ^ -string.quoted.single.qsp -invalid.illegal.qsp
+body
+-- loc'name ---------------------------------
+// <- punctuation.definition.keyword markup.bold.qsp keyword.control meta.end_location.qsp -invalid.illegal.qsp
+// ^^^^^^^^ markup.heading -invalid.illegal.qsp
+//    ^ -string.quoted.single.qsp -invalid.illegal.qsp
+-- S-14 unmatched quotes in location boundaries ---------------
+
 # однострочные скобки
 ! Фаза 10: сбалансированные в строке ( ) и [ ] тоже punctuation (раньше scope не было)
 set $y = ($a and $b)
@@ -916,16 +1189,56 @@ msg "<<$args[args['i']]>>"
 msg "<<($a + 1)>>"
 //     ^ punctuation.section.parens.begin.qsp
 //            ^ punctuation.section.parens.end.qsp
-! `(& …)` в подвыражении (п.31, ЗАКРЫТ): в operacion_subex стоит локальный
-! lookbehind-двойник — `&` без левого операнда красится как invalid. (Прежняя
-! `\K`-версия из operacion_ampersand_common в pushed-контексте не срабатывала.)
+! S-12: inside expressions `&` is binary and requires both operands.
+! Leading `&` keeps the legacy marker; missing-right gets its own marker.
 msg "<<(& $a)>>"
 //      ^ invalid.illegal.qsp avs_wrong_comma_with_out_left
-! тот же случай в ТЕЛЕ локации (`+ (& $a)`): `\K`-правило operacion_ampersand_common
-! здесь НЕ даёт invalid — `&` после `(` красится штатным оператором ampersand
-! (в отличие от pushed-контекста `<<(& …)>>` выше). Фиксируем ФАКТИЧЕСКОЕ поведение.
+msg "<<($a &)>>"
+//         ^ invalid.illegal.qsp avs_wrong_ampersand_with_out_right
+msg "<<($a & $b)>>"
+//         ^ keyword.operator.ampersand.qsp -invalid.illegal.qsp
 $y = 5 + (& $a)
-//        ^ keyword.operator.ampersand.qsp
+//        ^ invalid.illegal.qsp avs_wrong_comma_with_out_left
+$y = 5 + ($a &)
+//           ^ invalid.illegal.qsp avs_wrong_ampersand_with_out_right
+$y = 5 + ($a & $b)
+//           ^ keyword.operator.ampersand.qsp -invalid.illegal.qsp
+
+! The same operand policy applies to pushed round and square bracket contexts.
+set $x = (& $a)
+//        ^ invalid.illegal.qsp avs_wrong_comma_with_out_left
+set $x = ($a &)
+//           ^ invalid.illegal.qsp avs_wrong_ampersand_with_out_right
+set $x = ($a & $b)
+//           ^ keyword.operator.ampersand.qsp -invalid.illegal.qsp
+set $x = [& $a]
+//        ^ invalid.illegal.qsp avs_wrong_comma_with_out_left
+set $x = [$a &]
+//           ^ invalid.illegal.qsp avs_wrong_ampersand_with_out_right
+set $x = [$a & $b]
+//           ^ keyword.operator.ampersand.qsp -invalid.illegal.qsp
+
+! Expression commas use the same missing-left/right diagnostics in pushed contexts.
+set $x = (, $a)
+//        ^ invalid.illegal.qsp avs_wrong_comma_with_out_left
+set $x = ($a,)
+//          ^ invalid.illegal.qsp avs_wrong_comma_with_out_right
+set $x = ($a, $b)
+//          ^ punctuation.separator.comma.qsp -invalid.illegal.qsp
+
+! A trailing expression `&` is a valid continuation onto the next line.
+set $x = ($a &
+//           ^ keyword.operator.ampersand.qsp -invalid.illegal.qsp
+  $b)
+
+! Braced bodies inherit the same expression rules through generated twins.
+dynamic {
+  set $x = (& $a)
+//          ^ invalid.illegal.qsp avs_wrong_comma_with_out_left
+  set $y = ($a &)
+//             ^ invalid.illegal.qsp avs_wrong_ampersand_with_out_right
+}
+// <- punctuation.section.block.end.qsp avs_brace_end -invalid.illegal.qsp
 -- подвыражения << … >> ---------------------------------------------
 
 # else: braced-формы arms 6/7
@@ -1037,3 +1350,83 @@ $t = $arrpack
 //   ^ invalid.illegal.qsp avs_wrong_type_prefix
 -- type-prefix: функции ----------------------------------------
 
+# S-09 preprocessor indentation
+!@pp:body column 0
+// <- meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+  !@pp:body spaces
+//^ meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+		!@pp:body tabs
+//^ meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+     !@pp:indentation is outside the directive scope
+//  ^ -avs_preprocessor
+//   ^ meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+dynamic {
+  !@pp:braced body
+//^ meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+}
+$single = 'start
+  !@pp:inside single-quoted string
+//^ string.quoted.single.qsp meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+end'
+$double = "start
+		!@pp:inside double-quoted string
+//^ string.quoted.double.qsp meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+end"
+! ordinary multiline comment "
+  !@pp:still ordinary comment
+//^ comment.qsp -avs_preprocessor
+!@pp:also ordinary comment
+// <- comment.qsp -avs_preprocessor
+closing"
+msg "after ordinary comment"
+// <- keyword.statement.qsp avs_statements
+-- S-09 preprocessor indentation ------------------------------
+
+! S-10: location headers accept horizontal separators and exclude trailing whitespace.
+#name
+// <- keyword.declaration.location.qsp
+//  ^ entity.name.location.qsp meta.start_location.qsp
+-- S-10 no separator ---------------------------------------------
+
+# name
+// <- keyword.declaration.location.qsp
+//^ entity.name.location.qsp meta.start_location.qsp
+-- S-10 one space ------------------------------------------------
+
+#   name
+// <- keyword.declaration.location.qsp
+//^ -entity.name.location.qsp -meta.start_location.qsp
+//  ^ entity.name.location.qsp meta.start_location.qsp
+-- S-10 multiple spaces ------------------------------------------
+
+#	name
+// <- keyword.declaration.location.qsp
+//^ entity.name.location.qsp meta.start_location.qsp
+-- S-10 tab separator --------------------------------------------
+
+# name   
+// <- keyword.declaration.location.qsp
+//^ entity.name.location.qsp meta.start_location.qsp
+//    ^ -entity.name.location.qsp -meta.start_location.qsp
+-- S-10 trailing spaces ------------------------------------------
+
+#	name	
+// <- keyword.declaration.location.qsp
+//^ entity.name.location.qsp meta.start_location.qsp
+//    ^ -entity.name.location.qsp -meta.start_location.qsp
+-- S-10 trailing tab ---------------------------------------------
+
+# two  words
+// <- keyword.declaration.location.qsp
+//^ entity.name.location.qsp meta.start_location.qsp
+//         ^ entity.name.location.qsp meta.start_location.qsp
+-- S-10 internal spaces ------------------------------------------
+
+#
+// <- comment.block meta.gametext.qsp -keyword.declaration.location.qsp -meta.location.qsp
+#   
+// <- comment.block meta.gametext.qsp -keyword.declaration.location.qsp -meta.location.qsp
+# after empty
+// <- keyword.declaration.location.qsp
+//^ entity.name.location.qsp meta.start_location.qsp
+-- S-10 empty name -----------------------------------------------

@@ -6,6 +6,9 @@
 !@ #1 ... #2 - doc-строка в qloc = спец-комментарий (п.25), НЕ meta.gametext
 //    ^ comment.qsp markup.italic.qsp avs_speccomments -meta.gametext.qsp
 //    ^ -entity.other.attribute-name.documentation.qsp
+!@ 12 - числовая doc-строка в qloc тоже остаётся спец-комментарием
+// ^ comment.qsp markup.italic.qsp avs_speccomments -meta.gametext.qsp
+// ^ -entity.other.attribute-name.documentation.qsp
 -2
 // <- keyword.operator.one-sign.qsp -avs_locend
   # было с отступом — не маркер начала
@@ -16,3 +19,138 @@
 //^^ -avs_locend
 -- маркер конца — только `--` в колонке 0
 // <- variable.parameter.url.qsp avs_locend
+
+--
+// <- variable.parameter.url.qsp avs_locend
+
+! S-08: cosmetic markers require a separator; typed variables and `--2` are code.
+#result = -#result
+// <- variable.language.qsp punctuation.definition.variable.qsp avs_sysvar -constant.character.qsp -avs_locstart
+//        ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp -avs_locstart
+//         ^ variable.language.qsp punctuation.definition.variable.qsp avs_sysvar -avs_locstart
+$result = $args
+// <- variable.language.qsp punctuation.definition.variable.qsp avs_sysvar -avs_locstart
+//        ^ variable.language.qsp punctuation.definition.variable.qsp avs_sysvar -avs_locstart
+--2
+// <- keyword.operator.one-sign.qsp -avs_locend -constant.character.qsp
+//^ constant.numeric.qsp avs_numeric -avs_locend
+
+! S-09: qloc uses the shared preprocessor rule in plain and braced bodies.
+!@pp:qloc column 0
+// <- meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+  !@pp:qloc spaces
+//^ meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+		!@pp:qloc tabs
+//^ meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+dynamic {
+  !@pp:qloc braced body
+//^ meta.preprocessor.qsp diff.deleted.qsp avs_preprocessor
+}
+
+! S-10: cosmetic markers keep the S-08 separator requirement.
+#
+// <- -constant.character.qsp -avs_locstart
+#   
+// <- -constant.character.qsp -avs_locstart
+#   cosmetic marker
+// <- constant.character.qsp avs_locstart
+#	cosmetic marker
+// <- constant.character.qsp avs_locstart
+
+! S-11: qloc func calls use the shared bracket stack.
+func('loc',$a)
+//  ^ punctuation.section.parens.begin.qsp avs_paren_begin
+//   ^ string.quoted.double.qsp callable_locs.qsp
+//           ^ punctuation.section.parens.end.qsp avs_paren_end -invalid.illegal.qsp
+dynamic {*pl func('loc',$a)}
+//               ^ punctuation.section.parens.begin.qsp avs_paren_begin
+//                ^ string.quoted.double.qsp callable_locs.qsp
+//                        ^ punctuation.section.parens.end.qsp avs_paren_end -invalid.illegal.qsp
+//                         ^ punctuation.section.block.end.qsp avs_brace_end -invalid.illegal.qsp
+
+! S-11: qloc shares call boundaries, doubled quotes, and two-sign operators.
+mygoto 'location'
+// <- -keyword.statement.qsp -avs_statements
+//^^^^ -keyword.statement.qsp -avs_statements -callable_locs.qsp
+//     ^ string.quoted.single.qsp -callable_locs.qsp
+goto 'it''s'
+// <- keyword.statement.qsp avs_statements
+//   ^^^^^^^ string.quoted.double.qsp callable_locs.qsp
+jump "it""s"
+// <- keyword.statement.qsp avs_statements
+//   ^^^^^^^ string.quoted.double.qsp label_to_jump.qsp
+345 => 234 & 345 =< 234
+//  ^^ keyword.operator.two-signs.qsp -keyword.operator.one-sign.qsp
+//               ^^ keyword.operator.two-signs.qsp -keyword.operator.one-sign.qsp
+
+! S-12: qloc shares bare-call boundaries and the analyzer-owned arity policy.
+GOTO
+// <- invalid.illegal.qsp
+jump ! comment boundary
+// <- invalid.illegal.qsp
+goto()
+// <- -invalid.illegal.qsp
+FREELIB
+// <- -invalid.illegal.qsp
+CLOSE
+// <- -invalid.illegal.qsp
+
+! Body-level `&` remains a statement separator.
+& *pl "x" &
+// <- keyword.operator.ampersand.qsp -invalid.illegal.qsp
+//        ^ keyword.operator.ampersand.qsp -invalid.illegal.qsp
+
+! Expression-level `&` and commas require operands in plain and braced bodies.
+set $x = (& $a)
+//        ^ invalid.illegal.qsp avs_wrong_comma_with_out_left
+set $x = ($a &)
+//           ^ invalid.illegal.qsp avs_wrong_ampersand_with_out_right
+set $x = ($a & $b)
+//           ^ keyword.operator.ampersand.qsp -invalid.illegal.qsp
+set $x = (, $a)
+//        ^ invalid.illegal.qsp avs_wrong_comma_with_out_left
+dynamic {
+  set $x = [& $a]
+//          ^ invalid.illegal.qsp avs_wrong_comma_with_out_left
+  set $y = ($a &)
+//             ^ invalid.illegal.qsp avs_wrong_ampersand_with_out_right
+}
+// <- punctuation.section.block.end.qsp avs_brace_end -invalid.illegal.qsp
+
+! S-13: qloc shares the QSP 5.9.6 builtin integration policy.
+! ALIAS is a declaration; INSVAR is a statement; ARRKEY remains a function.
+alias $localArray = $globalArray
+// <- keyword.declaration.variables.qsp -keyword.statement.qsp -avs_statements -invalid.illegal.qsp
+insvar $array, 'x', 0
+// <- keyword.statement.qsp avs_statements -invalid.illegal.qsp
+$key = $arrkey($array, 0)
+//     ^ support.function.qsp punctuation.definition.function.qsp avs_function
+//      ^^^^^^ support.function.qsp avs_function
+ARRKEY()
+// <- support.function.qsp avs_function -invalid.illegal.qsp
+
+! EXEC has two roles: the player operator and the hyperlink-action prefix.
+exec('notepad.exe')
+// <- support.function.other.qsp avs_statements -keyword.statement.qsp -invalid.illegal.qsp
+'<a href="exec: exec(''js: alert("Hello, world!")''))">текст</a>'
+//          ^^^^^ string.quoted.single.qsp -keyword.statement.qsp -avs_statements
+//                ^^^^ string.quoted.single.qsp -support.function.other.qsp -avs_statements
+
+! S-14: the no-space loop declaration keeps every i in the user-variable scope.
+loop local i=0 while i<arrsize('$log') step i+=1: *pl $log[i]
+// <- keyword.control.cycle.begin.qsp -invalid.illegal.qsp
+//   ^^^^^ keyword.declaration.variables.qsp
+//         ^ meta.user-variables.qsp variable.other.qsp
+//             ^^^^^ keyword.control.qsp
+//                   ^ meta.user-variables.qsp variable.other.qsp
+//                              ^^^^ string.quoted.single.qsp -meta.user-variables.qsp
+//                                     ^^^^ keyword.control.qsp
+//                                          ^ meta.user-variables.qsp variable.other.qsp
+//                                           ^^ keyword.operator.two-signs.qsp
+//                                                    ^^^^ meta.user-variables.qsp variable.other.qsp
+//                                                         ^ meta.user-variables.qsp variable.other.qsp
+
+! S-14: a malformed declaration is invalid and creates no local-variable region.
+local a = 
+// <- invalid.illegal.qsp -keyword.declaration.variables.qsp
+//    ^ meta.user-variables.qsp variable.other.qsp

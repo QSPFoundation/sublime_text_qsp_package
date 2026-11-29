@@ -1,0 +1,201 @@
+// SYNTAX TEST "Packages/QSP/qsp.sublime-syntax"
+QSP-Game S-01 — Depth-aware bracket stacks
+
+! Каждая открывающая скобка создаёт кадр; внутренняя закрывающая скобка
+! не должна скрывать внешнюю многострочную скобку.
+
+# round__three_nested_frames
+set $x = (((1) +
+//       ^ punctuation.section.parens.begin.qsp
+//        ^ punctuation.section.parens.begin.qsp
+//         ^ punctuation.section.parens.begin.qsp
+//          ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//           ^ punctuation.section.parens.end.qsp
+//             ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+    2) +
+//  ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.parens.end.qsp
+//     ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+    3)
+//  ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.parens.end.qsp
+set $n = 4
+//       ^ constant.numeric.qsp -meta.group.parens.multiline.qsp -invalid.illegal.qsp
+
+# square__nested_same_line_inner_close
+set $x = [[1],
+//       ^ punctuation.section.brackets.begin.qsp
+//        ^ punctuation.section.brackets.begin.qsp
+//         ^ meta.group.brackets.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//          ^ punctuation.section.brackets.end.qsp
+//           ^ punctuation.separator.comma.qsp -invalid.illegal.qsp
+    2]
+//  ^ meta.group.brackets.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.brackets.end.qsp
+set $n = 5
+//       ^ constant.numeric.qsp -meta.group.brackets.multiline.qsp -invalid.illegal.qsp
+
+# mixed__round_contains_nested_squares
+set $x = ([1, [2]],
+//       ^ punctuation.section.parens.begin.qsp
+//        ^ punctuation.section.brackets.begin.qsp
+//            ^ punctuation.section.brackets.begin.qsp
+//              ^ punctuation.section.brackets.end.qsp
+//               ^ punctuation.section.brackets.end.qsp
+//                ^ punctuation.separator.comma.qsp -invalid.illegal.qsp
+    3)
+//  ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.parens.end.qsp
+
+# strings__closers_inside_literals_do_not_pop
+set $s = (")]" +
+//       ^ punctuation.section.parens.begin.qsp
+//        ^ string.quoted.double.qsp
+//         ^ string.quoted.double.qsp -punctuation.section.parens.end.qsp
+//          ^ string.quoted.double.qsp -punctuation.section.brackets.end.qsp
+//           ^ string.quoted.double.qsp
+//             ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+    2)
+//  ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.parens.end.qsp
+set $s = (')]' +
+//       ^ punctuation.section.parens.begin.qsp
+//        ^ string.quoted.single.qsp
+//         ^ string.quoted.single.qsp -punctuation.section.parens.end.qsp
+//          ^ string.quoted.single.qsp -punctuation.section.brackets.end.qsp
+//           ^ string.quoted.single.qsp
+//             ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+    2)
+//  ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.parens.end.qsp
+
+# comments__bracket_characters_are_shielded
+! (( [ ) ]] not code
+//^ comment.qsp -punctuation.section.parens.begin.qsp
+set $n = 6
+//       ^ constant.numeric.qsp -meta.group.parens.multiline.qsp -invalid.illegal.qsp
+
+# subex__nested_multiline_round_frames
+msg "<<((1) +
+//     ^ punctuation.section.parens.begin.qsp
+//      ^ punctuation.section.parens.begin.qsp
+//       ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//        ^ punctuation.section.parens.end.qsp
+//          ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+    2)>>"
+//  ^ meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.parens.end.qsp
+set $n = 8
+//       ^ constant.numeric.qsp -meta.group.parens.multiline.qsp -invalid.illegal.qsp
+
+# subex__nested_multiline_square_frames
+msg "<<[1 + $args[0],
+//     ^ punctuation.section.brackets.begin.qsp
+//      ^ meta.group.brackets.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//        ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//               ^ punctuation.section.brackets.begin.qsp
+//                 ^ punctuation.section.brackets.end.qsp
+//                  ^ punctuation.separator.comma.qsp -invalid.illegal.qsp
+    2]>>"
+//  ^ meta.group.brackets.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//   ^ punctuation.section.brackets.end.qsp
+set $n = 9
+//       ^ constant.numeric.qsp -meta.group.brackets.multiline.qsp -invalid.illegal.qsp
+
+# unmatched__top_level_closers_are_invalid
+set $r = 1)
+//        ^ invalid.illegal.qsp punctuation.section.parens.end.qsp -avs_paren_end
+set $r = 1]
+//        ^ invalid.illegal.qsp punctuation.section.brackets.end.qsp -avs_bracket_end
+set $n = 7
+//       ^ constant.numeric.qsp -meta.group.parens.multiline.qsp -meta.group.brackets.multiline.qsp -invalid.illegal.qsp
+
+# braced__mode_survives_multiline_and_inline_brackets
+dynamic {
+//      ^ punctuation.section.block.begin.qsp
+    set $x = ((1) +
+//           ^ punctuation.section.parens.begin.qsp
+//            ^ punctuation.section.parens.begin.qsp
+//             ^ meta.block.qsp meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//              ^ punctuation.section.parens.end.qsp
+//                ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+        2)
+//      ^ meta.block.qsp meta.group.parens.multiline.qsp constant.numeric.qsp -invalid.illegal.qsp
+//       ^ punctuation.section.parens.end.qsp
+    set $y = (1 + 2)
+//           ^ punctuation.section.parens.begin.qsp
+//              ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//                 ^ punctuation.section.parens.end.qsp
+    ! comment }
+//  ^ comment.qsp
+//            ^ punctuation.section.block.end.qsp -invalid.illegal.qsp
+--
+
+# continuation__leading_word_operators
+set $x = (
+    $a
+    or $b
+//  ^^ keyword.operator.word.qsp -invalid.illegal.qsp
+    and $c
+//  ^^^ keyword.operator.word.qsp -invalid.illegal.qsp
+    mod $d
+//  ^^^ keyword.operator.word.qsp -invalid.illegal.qsp
+)
+// <- punctuation.section.parens.end.qsp
+set $after = 7
+//           ^ constant.numeric.qsp -invalid.illegal.qsp
+
+# continuation__leading_symbols_comma_and_ampersand
+set $x = [
+    1
+    , 2
+//  ^ punctuation.separator.comma.qsp -invalid.illegal.qsp
+    + 3
+//  ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+    & $tail
+//  ^ keyword.operator.ampersand.qsp -invalid.illegal.qsp
+]
+// <- punctuation.section.brackets.end.qsp
+set $after = 8
+//           ^ constant.numeric.qsp -invalid.illegal.qsp
+
+# continuation__no_at_end_of_line
+set $x = (
+    1 +
+    no
+//  ^^ keyword.operator.word.qsp -invalid.illegal.qsp
+    2
+)
+// <- punctuation.section.parens.end.qsp
+set $after = 9
+//           ^ constant.numeric.qsp -invalid.illegal.qsp
+
+# operands__closed_bracket_unicode_and_real_errors
+set $x = [1] + 2
+//           ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+set $y = [1] mod 2
+//           ^^^ keyword.operator.word.qsp -invalid.illegal.qsp
+set $z = 1 + я
+//         ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//           ^ meta.user-variables.qsp variable.other.qsp -invalid.illegal.qsp
+set $u = я +
+//         ^ invalid.illegal.qsp avs_wrong_one_sign_with_out_right
+set $bad = 1 +
+//           ^ invalid.illegal.qsp avs_wrong_one_sign_with_out_right
+set $after = 10
+//           ^ constant.numeric.qsp -invalid.illegal.qsp
+
+# braced__continuation_and_unicode
+dynamic {
+    set $x = (
+        $a
+        or $b
+//      ^^ keyword.operator.word.qsp -invalid.illegal.qsp
+    )
+    set $y = 1 + я
+//             ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+}
+// <- punctuation.section.block.end.qsp -invalid.illegal.qsp
+set $after = 11
+//           ^ constant.numeric.qsp -invalid.illegal.qsp
+--

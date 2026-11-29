@@ -1,0 +1,122 @@
+// SYNTAX TEST "Packages/QSP/qsp.sublime-syntax"
+QSP-Game S-03 — boundary guards and deep recovery
+
+! Real qsps location boundaries start with `--` in column 0. Unary minus and
+! indented double minus remain code. A boundary inside unclosed containers is
+! invalid, unwinds every stale frame, and leaves the next line in gametext.
+
+# unary_minus__act_body
+act "x":
+-2
+// <- keyword.operator.one-sign.qsp -invalid.illegal.qsp -meta.end_location.qsp
+end
+// <- keyword.control.action.end.qsp -invalid.illegal.qsp
+--
+// <- keyword.control meta.end_location.qsp -invalid.illegal.qsp
+
+# unary_minus__multiline_round
+set $x = (1 +
+    -2)
+//  ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp
+//   ^ constant.numeric.qsp -invalid.illegal.qsp
+//    ^ punctuation.section.parens.end.qsp
+--
+
+# indented_double_minus__inside_expression
+set $x = (1 +
+    --2)
+//  ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp -meta.end_location.qsp
+//   ^ keyword.operator.one-sign.qsp -invalid.illegal.qsp -meta.end_location.qsp
+//     ^ punctuation.section.parens.end.qsp
+--
+
+# dead_code__minus_and_indented_double_minus_stay_comments
+if $a:
+    *pl "block"
+else: *pl "inline"
+    -2
+//  ^ comment.qsp -invalid.illegal.qsp -keyword.operator.one-sign.qsp
+    --2
+//  ^^^ comment.qsp -invalid.illegal.qsp -meta.end_location.qsp
+end
+// <- keyword.control.conditional.end.qsp -invalid.illegal.qsp
+--
+
+# recovery__one_unclosed_round
+set $x = (1 +
+    2
+-- recovery__one_unclosed_round
+// <- invalid.illegal.qsp meta.end_location.qsp
+plain gametext after one unclosed round
+// <- comment.block meta.gametext.qsp -meta.location.qsp
+
+# recovery__location_after_one
+set $n = 1
+//       ^ constant.numeric.qsp -meta.gametext.qsp
+--
+
+# recovery__two_unclosed_mixed_brackets
+set $x = ([1,
+    2
+-- recovery__two_unclosed_mixed_brackets
+// <- invalid.illegal.qsp meta.end_location.qsp
+plain gametext after two unclosed brackets
+// <- comment.block meta.gametext.qsp -meta.location.qsp
+
+# recovery__location_after_two
+set $n = 2
+//       ^ constant.numeric.qsp -meta.gametext.qsp
+--
+
+# recovery__three_unclosed_rounds
+set $x = (((1 +
+    2
+-- recovery__three_unclosed_rounds
+// <- invalid.illegal.qsp meta.end_location.qsp
+plain gametext after three unclosed rounds
+// <- comment.block meta.gametext.qsp -meta.location.qsp
+
+# recovery__location_after_three
+set $n = 3
+//       ^ constant.numeric.qsp -meta.gametext.qsp
+--
+
+# recovery__block_body_and_two_brackets
+act "x":
+    set $y = ([1,
+        2
+-- recovery__block_body_and_two_brackets
+// <- invalid.illegal.qsp meta.end_location.qsp
+plain gametext after unclosed act body
+// <- comment.block meta.gametext.qsp -meta.location.qsp
+
+# recovery__location_after_block
+set $n = 4
+//       ^ constant.numeric.qsp -meta.gametext.qsp
+--
+
+# recovery__braced_body_and_two_brackets
+dynamic {
+    set $y = ([1,
+        2
+-- recovery__braced_body_and_two_brackets
+// <- invalid.illegal.qsp meta.end_location.qsp
+plain gametext after unclosed braced body
+// <- comment.block meta.gametext.qsp -meta.location.qsp
+
+# recovery__location_after_braced
+set $n = 5
+//       ^ constant.numeric.qsp -meta.gametext.qsp
+--
+
+# recovery__pending_header_and_round
+if (a and
+-- recovery__pending_header_and_round
+// <- invalid.illegal.qsp meta.end_location.qsp
+plain gametext after pending header
+// <- comment.block meta.gametext.qsp -meta.location.qsp
+
+# recovery__location_after_pending
+set $n = 6
+//       ^ constant.numeric.qsp -meta.gametext.qsp
+--

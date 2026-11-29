@@ -18,7 +18,8 @@ from .qsp_location import QspsLoc
 from .tools import parse_string
 
 # regexps:
-LOCATION_START = re.compile(r'^\#\s*(.+)\s*$')
+# S-10: горизонтальные разделители; capture 1 — точный span имени без хвостового whitespace.
+LOCATION_START = re.compile(r'^\#[ \t]*(\S(?:[^\r\n]*?\S)?)[^\S\r\n]*\r?$')
 LOCATION_END = re.compile(r'^\-\-(.*)$')
 # Эталонный маркер конца локации — `-- <имя> ---...` (хвост из >=3 дефисов).
 # Нужен для диагностики «подозрительного закрытия»: случайный `--`-комментарий
@@ -75,7 +76,7 @@ class QspsFile():
 				match = LOCATION_START.search(qsps_line)
 				if match:
 					# open location
-					mode['loc_name'] = match.group(1).rstrip()
+					mode['loc_name'] = match.group(1)
 					mode['region'] = (offset + match.start(1), offset + match.end(1))
 				else:
 					# если локация ещё не открыта, пропускаем строки
