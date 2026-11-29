@@ -68,6 +68,20 @@ dynamic {*pl func('loc',$a)}
 //                        ^ punctuation.section.parens.end.qsp avs_paren_end -invalid.illegal.qsp
 //                         ^ punctuation.section.block.end.qsp avs_brace_end -invalid.illegal.qsp
 
+! S-15: loc/desc string arguments are location references.
+loc 'home'
+//  ^^^^^^ string.quoted.double.qsp callable_locs.qsp
+desc("home")
+//  ^ punctuation.section.parens.begin.qsp avs_paren_begin
+//   ^^^^^^ string.quoted.double.qsp callable_locs.qsp
+//         ^ punctuation.section.parens.end.qsp avs_paren_end -invalid.illegal.qsp
+loc('home')
+//  ^^^^^^ string.quoted.double.qsp callable_locs.qsp
+dynamic {*pl DESC('home')}
+//                ^^^^^^ string.quoted.double.qsp callable_locs.qsp
+desc('home', 'ordinary')
+//           ^^^^^^^^^^ string.quoted.single.qsp -callable_locs.qsp
+
 ! S-11: qloc shares call boundaries, doubled quotes, and two-sign operators.
 mygoto 'location'
 // <- -keyword.statement.qsp -avs_statements

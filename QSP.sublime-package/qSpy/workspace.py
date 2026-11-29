@@ -206,11 +206,17 @@ class QspWorkspace:
 		"""	Extract all qsp-location's names. """
 		return [loc.name for loc in self._locs]
 
+	def find_locs(self, name:LocName) -> List[LocRecord]:
+		"""	Find locations by name, ignoring case. """
+		key = name.strip().casefold()
+		if not key: return []
+		return [loc for loc in self._locs if loc.name.casefold() == key]
+
 	def refresh_qsplocs(self, view:sublime.View, current_qsps:Optional[Path]) -> None:
 		"""	Refresh list of QSP-locations created on this view """
 		qsps_path: LocPlace = FilePlace(current_qsps) if current_qsps else ViewPlace(view.id())
 		self.del_all_locs_by_place(qsps_path)
-		for r in view.find_by_selector('entity.name.location.qsp'):
+		for r in view.find_by_selector('meta.start_location.qsp'):
 			self.add_loc(view.substr(r).strip(), (r.begin(), r.end()), qsps_path)
 
 	def clear_old_qsplocs(self, views:List[sublime.View]) -> None:

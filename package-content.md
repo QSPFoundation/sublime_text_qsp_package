@@ -11,6 +11,7 @@
 * `Comment Intendation.tmPreferences` - настройка поведения для вставки комментариев.
 * `Default.sublime-commands` - файл настройки команд палитры команд (`Ctrl+Shift+P`) для QSP.
 * `Default.sublime-keymap` - файл настройки сочетаний клавиш при работе с QSP-файлом
+* `Default.sublime-mousemap` - файл настройки действий мыши при работе с QSP-файлом
 * `Fold.tmPreferences` - файл установки сворачивания локаций.
 * `Indentation Rules.tmPreferences` - файл настройки поведения отступов
 * `Location in Goto-List.tmPreferences` - файл настройки распознавания локаций в проекте

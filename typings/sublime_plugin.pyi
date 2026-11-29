@@ -7,6 +7,7 @@ class WindowCommand:
 
 class TextCommand:
     view: View
+    def want_event(self) -> bool: ...
     def run(self, edit: Edit, *args: Any, **kwargs: Any) -> None: ...
 
 class EventListener:

@@ -183,7 +183,7 @@ try:
     from qSpy.converter.qsps_file import QspsFile
     from qSpy.preprocessor import QspsPP
     from qSpy.vars_scanner import scan_vars
-    from qSpy.workspace import QspWorkspace, cache_file_path, WS_VERSION, ORPHAN_MAX_AGE_DAYS, PRUNE_INTERVAL_DAYS
+    from qSpy.workspace import QspWorkspace, FilePlace, ViewPlace, cache_file_path, WS_VERSION, ORPHAN_MAX_AGE_DAYS, PRUNE_INTERVAL_DAYS
     from qSpy.builder import BuildQSP
     from qSpy import const, function as qsp, plugtypes as ts
 finally:
@@ -552,6 +552,35 @@ class WorkspaceCacheTests(unittest.TestCase):
         self.assertNotIn('bad2', names)
         self.assertNotIn('bad3', names)
         self.assertNotIn('bad4', names)
+
+    def test_find_locs_ignores_case_and_preserves_order(self) -> None:
+        ws = self._make_ws()
+        first = ('Home', (0, 4), FilePlace(str(self.tmp / 'first.qsps')))
+        second = ('home', (5, 9), FilePlace(str(self.tmp / 'second.qsps')))
+        ws.add_loc(*first)
+        ws.add_loc('other', (10, 15), FilePlace(str(self.tmp / 'other.qsps')))
+        ws.add_loc(*second)
+
+        found = ws.find_locs('  HOME  ')
+        self.assertEqual([(loc.name, loc.region) for loc in found], [
+            ('Home', (0, 4)),
+            ('home', (5, 9)),
+        ])
+        self.assertEqual(ws.find_locs('   '), [])
+
+    def test_refresh_qsplocs_keeps_full_location_name(self) -> None:
+        ws = self._make_ws()
+        view = MagicMock()
+        view.id.return_value = 17
+        view.find_by_selector.return_value = [FakeSublime.Region(2, 11)]
+        view.substr.return_value = 'two words'
+
+        ws.refresh_qsplocs(view, None)
+
+        view.find_by_selector.assert_called_once_with('meta.start_location.qsp')
+        self.assertEqual(ws.get_locs(), [
+            ('two words', (2, 11), ViewPlace(17)),
+        ])
 
     def test_cache_payload_structure(self) -> None:
         ws = self._make_ws()

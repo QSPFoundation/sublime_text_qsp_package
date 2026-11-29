@@ -51,6 +51,10 @@
 		"command": "qsp_global_vars_highlight"
 	},
 	{
+		"caption": "QSP: Go to Location",
+		"command": "qsp_go_to_location"
+	},
+	{
 		"caption": "QSP: Show Duplicate Locations",
 		"command": "qsp_show_dupl_locs"
 	},

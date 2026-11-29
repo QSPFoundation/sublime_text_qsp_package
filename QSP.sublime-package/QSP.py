@@ -31,6 +31,105 @@ Path = ts.Path
 Value = Union[bool, str, int, float, List['Value'], Dict[str, 'Value'], None]
 CommandArgs = Optional[Dict[str, Value]]
 
+def _normalise_location_name(text:str, call_syntax:bool=True) -> str:
+	text = text.strip()
+	if not call_syntax: return text
+	if len(text) >= 2 and text[0] == text[-1] and text[0] in ('"', "'"):
+		quote = text[0]
+		text = text[1:-1].replace(quote + quote, quote).strip()
+	elif text.startswith('@'):
+		text = text.lstrip('@').strip()
+	return text
+
+def _location_name_at_point(view:sublime.View, point:int) -> Optional[str]:
+	size = view.size()
+	point = max(0, min(point, size))
+	points = [point]
+	if point > 0: points.append(point - 1)
+	probe = point
+	while probe < size and view.substr(probe) == '@' and probe - point < 2:
+		probe += 1
+	if probe != point: points.append(probe)
+	for candidate in points:
+		for scope in ('entity.name.location.qsp', 'variable.function.qsp', 'callable_locs.qsp'):
+			region = view.expand_to_scope(candidate, scope)
+			if region is None or region.empty(): continue
+			name = _normalise_location_name(view.substr(region), scope == 'callable_locs.qsp')
+			if name: return name
+	return None
+
+def _location_name_for_command(
+	view:sublime.View, location_name:str, event:Optional[Dict[str, Value]]
+) -> Optional[str]:
+	if location_name.strip():
+		return _normalise_location_name(location_name)
+	if event is not None:
+		x, y = event.get('x'), event.get('y')
+		if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+			return _location_name_at_point(view, view.window_to_text((x, y)))
+		return None
+	selection = view.sel()[0]
+	if not selection.empty():
+		name = _normalise_location_name(view.substr(selection))
+		if name: return name
+	return _location_name_at_point(view, selection.begin())
+
+def _normalised_path(path:str) -> str:
+	return os.path.normcase(os.path.abspath(path))
+
+def _view_for_place(
+	window:sublime.Window, place:Union[FilePlace, ViewPlace]
+) -> Optional[sublime.View]:
+	if isinstance(place, FilePlace):
+		target = _normalised_path(place.path)
+		for view in window.views():
+			file_name = view.file_name()
+			if file_name and _normalised_path(file_name) == target:
+				return view
+	else:
+		for view in window.views():
+			if view.id() == place.vid: return view
+	return None
+
+def _location_is_available(window:sublime.Window, loc:LocHash) -> bool:
+	if _view_for_place(window, loc.place) is not None: return True
+	return isinstance(loc.place, FilePlace) and os.path.isfile(loc.place.path)
+
+def _location_priority(window:sublime.Window, loc:LocHash) -> int:
+	current_view = window.active_view()
+	target_view = _view_for_place(window, loc.place)
+	if current_view is not None and target_view is current_view: return 0
+	if target_view is not None: return 1
+	return 2
+
+def _show_location_region(view:sublime.View, bounds:Tuple[int, int], retries:int=5) -> None:
+	if not view.is_valid(): return
+	if view.is_loading() and retries > 0:
+		sublime.set_timeout(lambda: _show_location_region(view, bounds, retries - 1), 50)
+		return
+	size = view.size()
+	start = max(0, min(bounds[0], size))
+	end = max(start, min(bounds[1], size))
+	region = sublime.Region(start, end)
+	view.sel().clear()
+	view.sel().add(region)
+	view.show(region)
+
+def _reveal_location(window:sublime.Window, loc:LocHash) -> bool:
+	place = loc.place
+	target_view:Optional[sublime.View] = None
+	if isinstance(place, FilePlace):
+		target_view = _view_for_place(window, place)
+		if target_view is None:
+			if not os.path.isfile(place.path): return False
+			target_view = window.open_file(place.path)
+	else:
+		target_view = _view_for_place(window, place)
+	if target_view is None: return False
+	window.focus_view(target_view)
+	_show_location_region(target_view, loc.region)
+	return True
+
 class QspBuildCommand(sublime_plugin.WindowCommand):
 	"""
 		QSP-Game Builder. Build and run QSP-game from sources. Need a qsp-project.json.
@@ -348,6 +447,47 @@ class QspShowDuplLocsCommand(sublime_plugin.TextCommand):
 						v.sel().clear()
 						v.sel().add(sublime.Region(region_begin, region_begin))
 						break
+
+class QspGoToLocationCommand(sublime_plugin.TextCommand):
+	""" Open or focus the declaration of a QSP location. """
+
+	def want_event(self) -> bool:
+		return True
+
+	def run(
+		self, edit:sublime.Edit, location_name:str='',
+		event:Optional[Dict[str, Value]]=None
+	) -> None:
+		del edit
+		view = self.view
+		window = view.window()
+		if not window: return
+		name = _location_name_for_command(view, location_name, event)
+		if not name:
+			if event is not None:
+				view.run_command('drag_select', {'by': 'words', 'event': event})
+			else:
+				sublime.status_message('[QSP] Поместите курсор на ссылку или выделите имя локации.')
+			return
+
+		views = window.views()
+		folders = window.folders()
+		qsp_ws = for_window(window)
+		if not QspWorkspace.view_syntax_is_wrong(view):
+			qsp_ws.refresh_qsplocs(view, view.file_name())
+		qsp_ws.refresh_from_views(views, folders)
+		locs = qsp_ws.find_locs(name)
+		if (not locs or not any(_location_is_available(window, loc) for loc in locs)) and folders:
+			qsp_ws.refresh_qsps_files(folders)
+			locs = qsp_ws.find_locs(name)
+		locs = [loc for loc in locs if _location_is_available(window, loc)]
+		if not locs:
+			sublime.status_message(f'[QSP] Локация "{name}" не найдена.')
+			return
+
+		loc = sorted(locs, key=lambda item: _location_priority(window, item))[0]
+		if not _reveal_location(window, loc):
+			sublime.status_message(f'[QSP] Не удалось открыть локацию "{name}".')
 
 class QspHideHighlight(sublime_plugin.EventListener):
 	"""

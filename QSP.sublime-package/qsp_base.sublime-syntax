@@ -204,8 +204,13 @@ contexts: # общие контексты подсветки кода локац
       captures:
         1: keyword.statement.qsp avs_statements
         2: string.quoted.double.qsp callable_locs.qsp
+    - match: '(?i:(\bloc\b))\s*(({{ap}}|{{quote}})(?:\3\3|(?!\3).)*\3(?!\3))'
+      captures:
+        1: support.function.qsp avs_function
+        2: string.quoted.double.qsp callable_locs.qsp
 
-  # `func('location', ...)`: строка-аргумент получает callable_locs.qsp для автодополнения.
+  # `func('location', ...)`, `desc('location')` и `loc('location')`: первый
+  # строковый аргумент получает callable_locs.qsp для автодополнения и переходов.
   # Открывающая `(` входит в match, поэтому здесь же открываем bracket-кадр; иначе
   # закрывающая `)` позже попадает в brackets_unmatched. Braced-двойник выбирает
   # multiline_round_braced, чтобы не терять режим тела внутри `{…}`.
@@ -213,6 +218,12 @@ contexts: # общие контексты подсветки кода локац
     - match: (func)(\()(('|")(?:\4\4|(?!\4).)*\4(?!\4))
       captures:
         1: support.function.qsp
+        2: punctuation.section.parens.begin.qsp avs_paren_begin
+        3: string.quoted.double.qsp callable_locs.qsp
+      push: multiline_round
+    - match: '(?i:\b(desc|loc)\b)(\()(({{ap}}|{{quote}})(?:\4\4|(?!\4).)*\4(?!\4))'
+      captures:
+        1: support.function.qsp avs_function
         2: punctuation.section.parens.begin.qsp avs_paren_begin
         3: string.quoted.double.qsp callable_locs.qsp
       push: multiline_round
@@ -610,6 +621,12 @@ contexts: # общие контексты подсветки кода локац
     - match: (func)(\()(('|")(?:\4\4|(?!\4).)*\4(?!\4))
       captures:
         1: support.function.qsp
+        2: punctuation.section.parens.begin.qsp avs_paren_begin
+        3: string.quoted.double.qsp callable_locs.qsp
+      push: multiline_round_braced
+    - match: '(?i:\b(desc|loc)\b)(\()(({{ap}}|{{quote}})(?:\4\4|(?!\4).)*\4(?!\4))'
+      captures:
+        1: support.function.qsp avs_function
         2: punctuation.section.parens.begin.qsp avs_paren_begin
         3: string.quoted.double.qsp callable_locs.qsp
       push: multiline_round_braced

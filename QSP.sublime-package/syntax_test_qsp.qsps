@@ -202,6 +202,22 @@ dynamic {*pl func('loc',$a)}
 //                ^ string.quoted.double.qsp callable_locs.qsp
 //                        ^ punctuation.section.parens.end.qsp avs_paren_end -invalid.illegal.qsp
 //                         ^ punctuation.section.block.end.qsp avs_brace_end -invalid.illegal.qsp
+
+! S-15: loc/desc string arguments are location references.
+loc 'home'
+//  ^^^^^^ string.quoted.double.qsp callable_locs.qsp
+desc("home")
+//  ^ punctuation.section.parens.begin.qsp avs_paren_begin
+//   ^^^^^^ string.quoted.double.qsp callable_locs.qsp
+//         ^ punctuation.section.parens.end.qsp avs_paren_end -invalid.illegal.qsp
+loc('home')
+//  ^^^^^^ string.quoted.double.qsp callable_locs.qsp
+DESC("home")
+//   ^^^^^^ string.quoted.double.qsp callable_locs.qsp
+dynamic {*pl desc('home')}
+//                ^^^^^^ string.quoted.double.qsp callable_locs.qsp
+desc('home', 'ordinary')
+//           ^^^^^^^^^^ string.quoted.single.qsp -callable_locs.qsp
 -- func parentheses ----------------------------------------------
 
 # location calls and labels

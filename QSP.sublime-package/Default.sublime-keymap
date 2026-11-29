@@ -40,5 +40,12 @@
     },
     { "keys": ["ctrl+alt+n"],
         "command": "qsp_new_game",
+    },
+    {
+        "keys": ["f12"],
+        "command": "qsp_go_to_location",
+        "context": [
+            { "key": "selector", "operand": "source.qsp" }
+        ]
     }
 ]
